@@ -76,7 +76,7 @@ Every backend runs with 1 CPU of time and 512 MiB, on cores of its own when the 
 - [ ] A log line per request costs a backend a measurable share of its CPU. On the Mac it didn't show above the noise; to measure with plan step 3.4's CPU sampling.
 - [ ] Go's two threads under a 1-CPU quota aren't throttled enough to change its tail. On the Mac, the quota and a pinned core gave the same medians; plan step 3.4.
 - [ ] What a container prints is handled outside its CPU limit. Unchecked.
-- [ ] Compose 2.38.2, the one in CI, accepts an empty `cpuset`. To check in CI, in this step.
+- [x] Compose 2.38.2, the one in CI, accepts an empty `cpuset`. To check in CI, in this step. *2026-11-17: yes. CI's run [43996356345](https://github.com/fkuhne/api-langs-bench/actions/runs/43996356345), on commit `cb64dfc`, printed "Docker Compose version v2.38.2", and its `docker compose run --rm conformance` started the suite's container with `HELPER_CPUSET` unset; the suite passed its 633 checks.*
 - [ ] 512 MiB binds no backend at these rates, as [0020](0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md) assumes. Plan step 3.4.
 
 ## Learned while building it
