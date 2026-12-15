@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     llm_model: str = Field(default="local", min_length=1)
     llm_api_key: SecretStr = Field(default=SecretStr("local"), min_length=1)
     llm_timeout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
-    llm_max_connections: int = Field(default=1000, ge=1)
+    llm_max_connections: int = Field(default=10000, ge=1)
 
     # The in-process fake (contract/README.md#the-fakes).
     fake_answer_tokens: int = Field(default=256, ge=1)

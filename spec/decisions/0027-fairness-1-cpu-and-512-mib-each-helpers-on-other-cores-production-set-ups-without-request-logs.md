@@ -73,6 +73,8 @@ Every backend runs with 1 CPU of time and 512 MiB, on cores of its own when the 
 
 *Extended on 2026-12-15 by [0029](0029-every-backend-may-open-65-536-files-set-in-compose.md): every backend may open 65,536 files, set in Compose.*
 
+*Changed on 2026-12-15 by [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md): the upstream pool's default is 10,000, not 1,000.*
+
 ## Assumptions to verify
 
 - [ ] A log line per request costs a backend a measurable share of its CPU. On the Mac it didn't show above the noise; to measure with plan step 3.4's CPU sampling.

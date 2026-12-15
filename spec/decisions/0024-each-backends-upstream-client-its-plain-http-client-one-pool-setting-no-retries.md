@@ -88,6 +88,8 @@ Each backend calls its upstream with its ecosystem's plain HTTP client, not an O
 
 *Answered on 2026-11-16 by [0027](0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md): the pool stays at 1,000 connections, with each library's idle expiry.*
 
+*Changed on 2026-12-15 by [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md): the pool's default is 10,000, so it doesn't hold a backend to 1,000 streams through the fake server. The one setting for every backend stays.*
+
 ## Sources
 
 - PyPI's pages for `openai` 3.49.0, `httpx2` and `aiohttp`, read on 2026-11-10.

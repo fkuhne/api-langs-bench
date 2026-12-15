@@ -23,7 +23,7 @@ func TestUnsetVariablesKeepTheContractsDefaults(t *testing.T) {
 
 	want := settings.Settings{
 		LLMProvider: "fake", LLMBaseURL: "http://fake-server:8080/v1", LLMModel: "local",
-		LLMAPIKey: "local", LLMTimeout: 300 * time.Second, LLMMaxConnections: 1000,
+		LLMAPIKey: "local", LLMTimeout: 300 * time.Second, LLMMaxConnections: 10000,
 		FakeAnswerTokens: 256,
 	}
 	if got != want {

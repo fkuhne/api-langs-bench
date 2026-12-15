@@ -113,7 +113,7 @@ Environment variables, read at start-up. A backend refuses to start with an inva
 | `LLM_MODEL` | `local` | The model asked for. Not empty |
 | `LLM_API_KEY` | `local` | Sent as `Authorization: Bearer …`. Not empty |
 | `LLM_TIMEOUT_SECONDS` | `300` | How long the backend waits while nothing arrives from the upstream. A number above 0 |
-| `LLM_MAX_CONNECTIONS` | `1000` | How many connections to the upstream the backend opens at most, and keeps idle. A whole number, 1 or more |
+| `LLM_MAX_CONNECTIONS` | `10000` | How many connections to the upstream the backend opens at most, and keeps idle. A whole number, 1 or more |
 | `FAKE_ANSWER_TOKENS` | `256` | The answer's length when `max_tokens` doesn't cut it. A whole number, 1 or more |
 | `FAKE_REASONING_TOKENS` | `0` | Reasoning tokens before the answer. A whole number, 0 or more |
 | `FAKE_FIRST_TOKEN_MS` | `0` | Milliseconds from the start to the first token. A whole number, 0 or more |

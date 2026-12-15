@@ -48,7 +48,7 @@ func Default() Settings {
 		LLMModel:          "local",
 		LLMAPIKey:         "local",
 		LLMTimeout:        300 * time.Second,
-		LLMMaxConnections: 1000,
+		LLMMaxConnections: 10000,
 		FakeAnswerTokens:  256,
 	}
 }

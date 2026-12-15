@@ -19,7 +19,7 @@ def test_the_upstreams_defaults() -> None:
 
     assert str(settings.llm_base_url) == "http://fake-server:8080/v1"
     assert (settings.llm_model, settings.llm_api_key.get_secret_value()) == ("local", "local")
-    assert (settings.llm_timeout_seconds, settings.llm_max_connections) == (300, 1000)
+    assert (settings.llm_timeout_seconds, settings.llm_max_connections) == (300, 10000)
 
 
 def test_the_environment_sets_them(monkeypatch: pytest.MonkeyPatch) -> None:

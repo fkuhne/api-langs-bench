@@ -273,7 +273,7 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
 |---|---|---|
 | The code | [`app/upstream/`](../backends/python-fastapi/app/upstream/) | [`internal/upstream/`](../backends/go/internal/upstream/), shared by both backends |
 | The HTTP client | httpx2 2.13.1, which the OpenAI SDK runs on too | `net/http`, from a copy of Go's default transport |
-| The pool | `Limits(max_connections, max_keepalive_connections)`, both at `LLM_MAX_CONNECTIONS` | `MaxConnsPerHost`, `MaxIdleConnsPerHost` and `MaxIdleConns`, all at `LLM_MAX_CONNECTIONS` |
+| The pool | `Limits(max_connections, max_keepalive_connections)`, both at `LLM_MAX_CONNECTIONS`, 10,000 by default | `MaxConnsPerHost`, `MaxIdleConnsPerHost` and `MaxIdleConns`, all at `LLM_MAX_CONNECTIONS`. At the limit, "dials will block" ([`transport.go`](https://github.com/golang/go/blob/go1.27.3/src/net/http/transport.go)): a new stream waits for a connection |
 | An idle connection is kept | 5 s, httpx2's default | 90 s, Go's default |
 | The timeout | `Timeout(LLM_TIMEOUT_SECONDS)`: httpx2 applies it to each wait | A timer the client starts again each time something arrives. Go's own `Client.Timeout` would bound the whole answer |
 | The stream is read | Line by line, with `aiter_lines`, each chunk parsed with `json.loads` | Line by line, with `bufio.Scanner`, each chunk decoded into a struct with `encoding/json` |
@@ -288,6 +288,7 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
 | The client leaves at 120 ms: when the fake server saw its stream closed, from its own start | 114.6 ms, 7 tokens sent | 118.4 ms, 7 tokens | 131.8 ms, 9 tokens |
 | Readiness | `{"status":"ok","checks":{"llm":"ok"}}` | The same | The same |
 
+- **The pool's default was 1,000 until 2026-12-15,** when it became 10,000: at 1,000, the pool, not the backend, would have held each backend to 1,000 streams through the fake server ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md)).
 - **The timeout doesn't cut a long stream,** in either language.
 - **Each backend closes the upstream's connection when its client leaves.** Gin's was seen about 13 ms later than the others', once. How fast each does it under load is plan step 3.3.
 
