@@ -86,6 +86,32 @@ class Oha:
         return "oha 1.16.0\n" if "--version" in command else json.dumps(OUTPUT)
 
 
+class Capacity(Oha):
+    """oha against a target that serves every rate up to `limit` requests a second, its median
+    stream 1.3 ms late, and falls behind above it, 660 ms late: every answer whole, either way."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__()
+        self.limit = limit
+
+    def __call__(self, command: Sequence[str], timeout_s: int) -> str:
+        self.calls.append((list(command), timeout_s))
+        if "--version" in command:
+            return "oha 1.16.0\n"
+        rate = int(command[command.index("-q") + 1])
+        requests = rate * STREAM_20.duration_s
+        return json.dumps(
+            OUTPUT
+            | {
+                "summary": OUTPUT["summary"] | {"totalData": requests * 865},
+                "latencyPercentiles": OUTPUT["latencyPercentiles"]
+                | {"p50": 0.2413 if rate <= self.limit else 0.9},
+                "statusCodeDistribution": {"200": requests},
+                "errorDistribution": {},
+            }
+        )
+
+
 @pytest.fixture
 def docker() -> Docker:
     return Docker()
@@ -229,6 +255,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
+        "rate_from": "workload",
         "target": "go-gin-fake",
         "backend": {
             "service": "go-gin",
@@ -303,8 +330,14 @@ def ticking(runner: Runner) -> Runner:
 
 
 def ran(lines: list[str]) -> list[str]:
-    """Each run a line reports: its pass, its target and its load."""
-    return [line.split(":")[0] for line in lines if line.startswith("pass ")]
+    """Each run a line reports: its pass, its target, its workload and its load."""
+    runs = [line for line in lines if line.startswith("pass ") and ": ceiling " not in line]
+    return [line.split(":")[0] for line in runs]
+
+
+def ceilings(lines: list[str]) -> list[str]:
+    """Each ceiling a line reports."""
+    return [line for line in lines if ": ceiling " in line]
 
 
 def test_main_runs_every_workload_to_every_backend_from_both_fakes_in_three_passes(
@@ -333,6 +366,12 @@ def test_main_runs_every_workload_to_every_backend_from_both_fakes_in_three_pass
     ]
     assert ran(lines)[45] == "pass 1, python-fastapi-fake-server, stream-20 at 100/s"
     assert ran(lines)[60] == "pass 1, fake-server-alone, stream-20 at 100/s"
+    # The stand-in for oha fails requests at every rate, so each ceiling is below the lowest.
+    assert len(ceilings(lines)) == 3 * (3 + 4) * 3
+    assert ceilings(lines)[:2] == [
+        "pass 1, python-fastapi-fake, stream-20: ceiling below 100 requests a second",
+        "pass 1, go-nethttp-fake, stream-20: ceiling below 100 requests a second",
+    ]
     assert ups(docker)[-4:] == [
         ("python-fastapi", False, {}),
         ("go-nethttp", False, {}),
@@ -368,6 +407,66 @@ def test_main_runs_only_what_is_named(runner: Runner, tmp_path: Path) -> None:
         "20261109T213000Z-go-nethttp-fake-whole-20-50rps.json",
         "20261109T213001Z-go-nethttp-fake-whole-20-500rps.json",
     ]
+
+
+def against(runner: Runner, limit: int) -> Runner:
+    """The runner on a ticking clock, against a target that serves up to `limit` a second."""
+    return Runner(**{**vars(ticking(runner)), "load": Capacity(limit)})
+
+
+def test_the_search_finds_each_ceiling_from_the_workloads_rates(
+    runner: Runner, tmp_path: Path
+) -> None:
+    lines: list[str] = []
+    arguments = ["--upstream", "fake", "--backend", "go-gin", "--workload", "stream-20"]
+
+    main([*arguments, "--passes", "1"], against(runner, 1234), lines.append)
+
+    assert [line.split(" at ")[1] for line in ran(lines)] == [
+        *("100/s", "200/s", "500/s", "1000/s", "2000/s"),
+        *("1500/s", "1250/s", "1125/s", "1187/s", "1218/s"),
+    ]
+    assert ceilings(lines) == ["pass 1, go-gin-fake, stream-20: ceiling 1218 requests a second"]
+    records = [json.loads(path.read_text()) for path in sorted(tmp_path.iterdir())]
+    assert [record["rate_from"] for record in records] == 5 * ["workload"] + 5 * ["search"]
+    # The search's runs stay out of the latency table, which keeps the workload's rates.
+    assert lines[-1].splitlines()[4:] == [
+        f"| `go-gin` | {rate}/s | 1 | {p50} | 253.7 | 0.7 | n/a | n/a | {rate * 30} | 0 | 1 of 1 "
+        "| 1 of 1 |"
+        for rate, p50 in [(100, 241.3), (200, 241.3), (500, 241.3), (1000, 241.3), (2000, 900.0)]
+    ] + [
+        "",
+        "Each target's ceiling:",
+        "",
+        "| Target | Ceiling, requests a second | Answers open at it | p50 there, ms "
+        "| p99 there, ms | Runs |",
+        "|---|---|---|---|---|---|",
+        "| `go-gin` | 1218 | 292 | 241.3 | 253.7 | 10 |",
+    ]
+
+
+def test_the_search_stops_at_its_cap(runner: Runner) -> None:
+    lines: list[str] = []
+    arguments = ["--upstream", "fake", "--backend", "go-gin", "--workload", "stream-long"]
+
+    main([*arguments, "--passes", "1"], against(runner, 10**6), lines.append)
+
+    assert [line.split(" at ")[1] for line in ran(lines)][5:] == ["2000/s", "4000/s", "8000/s"]
+    assert ceilings(lines) == [
+        "pass 1, go-gin-fake, stream-long: ceiling 8000 or more requests a second"
+    ]
+
+
+def test_rates_asked_for_search_no_ceiling(runner: Runner, tmp_path: Path) -> None:
+    lines: list[str] = []
+    arguments = ["--upstream", "fake", "--backend", "go-gin", "--workload", "stream-20"]
+
+    main([*arguments, "--rate", "500", "--passes", "1"], against(runner, 1234), lines.append)
+
+    assert (ran(lines), ceilings(lines)) == (["pass 1, go-gin-fake, stream-20 at 500/s"], [])
+    record = json.loads(next(tmp_path.iterdir()).read_text())
+    assert record["rate_from"] == "--rate"
+    assert "ceiling" not in lines[-1]
 
 
 def test_llama_cpp_is_run_only_when_asked_and_one_at_a_time(runner: Runner) -> None:
@@ -546,6 +645,31 @@ def test_the_tables_follow_the_upstreams_then_the_workloads_in_the_runners_order
         "**From each backend's in-process fake: `stream-long`**",
         "**From each backend's in-process fake: `an-older-workload`**",
         "**Through the fake server: `stream-long`**",
+    ]
+
+
+def test_each_ceiling_is_the_median_over_the_passes_with_its_range(tmp_path: Path) -> None:
+    def searched(backend: str | None, rate: int, p50: float, run_pass: int) -> dict[str, Any]:
+        run = a_run(backend, rate, p50, p50 + 10, upstream="fake-server", run_pass=run_pass)
+        run["workload"]["due_ms"] = 240
+        return run | {"rate_from": "workload"}
+
+    runs = [searched(None, 8000, 241.0, 1)]
+    # Python: not served at the lowest rate in pass 1; served at 100 in pass 2, not at 200.
+    runs += [searched("python-fastapi", 100, 900.0, 1)]
+    runs += [searched("python-fastapi", 100, 245.0, 2), searched("python-fastapi", 200, 900.0, 2)]
+    # Gin: served to 1,200, 1,250 and 1,300 in turn, and not at 2,000.
+    for run_pass, limit in [(1, 1200), (2, 1250), (3, 1300)]:
+        runs.append(searched("go-gin", limit, 241.0 + run_pass, run_pass))
+        runs.append(searched("go-gin", 2000, 900.0, run_pass))
+
+    lines = table(saved(runs, tmp_path)).splitlines()
+
+    assert lines[lines.index("Each target's ceiling:") + 4 :] == [
+        "| `the upstream alone` | 8000 or more | 1920 | 241.0 | 251.0 | 1 |",
+        "| `python-fastapi` | below 100, 100 | 24 | 245.0 | 255.0 | 3 |",
+        "| `go-gin` | 1250 (1200 to 1300) | 300 (288 to 312) | 243.0 (242.0 to 244.0) "
+        "| 253.0 (252.0 to 254.0) | 6 |",
     ]
 
 

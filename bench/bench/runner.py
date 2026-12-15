@@ -28,6 +28,7 @@ from bench.backends import (
     upstream_url,
     url,
 )
+from bench.ceiling import Ceiling, ceiling, next_rate, served
 from bench.compose import PROJECT_DIR, Compose
 from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance, probe
 from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
@@ -35,7 +36,8 @@ from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 # Where the runner's service mounts the repository's `runs/`.
 RUNS_DIR = Path("/runs")
 # The version of a run's file. It changes when a field's meaning does. 3 names the upstream; 4 adds
-# the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029).
+# the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029),
+# the workload in the name, and where the rate came from (spec/decisions/0028).
 SCHEMA = 5
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
@@ -48,6 +50,9 @@ GRACE_S = 2 * oha.REQUEST_TIMEOUT_S
 # model, so it's run only when asked (spec/decisions/0026).
 UPSTREAMS = (IN_PROCESS, FAKE_SERVER, LLAMA_CPP)
 DEFAULT_UPSTREAMS = (IN_PROCESS, FAKE_SERVER)
+# Where a run's rate came from: one of its workload's own, one the ceiling's search chose, or one
+# asked for with `--rate`, when no ceiling is searched (spec/decisions/0028).
+FROM_WORKLOAD, FROM_SEARCH, FROM_OPTION = "workload", "search", "--rate"
 # Each workload sent at fixed rates, by its name, and the order of every workload's tables.
 WORKLOAD_NAMES = {workload.name: workload for workload in WORKLOADS}
 ORDER = (*WORKLOAD_NAMES, LLAMA_20.name)
@@ -115,7 +120,9 @@ class Runner:
     # The cores this process, and so the load generator it starts, may run on.
     cores: Callable[[], list[int]] = lambda: sorted(os.sched_getaffinity(0))
 
-    def run(self, target: Target, workload: Load, run_pass: int = 1) -> Path:
+    def run(
+        self, target: Target, workload: Load, run_pass: int = 1, rate_from: str = FROM_WORKLOAD
+    ) -> Path:
         """One run: `workload` against `target`, no other backend running. The backend and the
         fake server each start in a new container, with the settings the workload asks."""
         self.compose.stop(*(other for other in BACKENDS if other != target.backend))
@@ -145,6 +152,7 @@ class Runner:
             "id": f"{started:%Y%m%dT%H%M%SZ}-{target.name}-{sent.label}",
             "started_at": f"{started:%Y-%m-%dT%H:%M:%SZ}",
             "pass": run_pass,
+            "rate_from": rate_from,
             "target": target.name,
             # None when the load goes straight to the upstream.
             "backend": target.backend
@@ -278,6 +286,8 @@ def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
     groups: dict[tuple[str | None, str, int], list[dict[str, Any]]] = {}
     alone: dict[tuple[int, int], dict[str, Any]] = {}
     for record in records:
+        if record.get("rate_from") == FROM_SEARCH:
+            continue
         workload = record["workload"]
         load = workload.get("rate_per_s", workload.get("requests", 0))
         backend = record["backend"]["service"] if record["backend"] else None
@@ -314,7 +324,69 @@ def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
             f"| {added['latency_ms']} | {added['first_byte_ms']} "
             f"| {requests} | {requests - good} | {kept} of {len(runs)} | {whole} of {len(runs)} |"
         )
+    # The runs of a search: at a rate, with a due time, not at rates asked for.
+    searched = [
+        record
+        for record in records
+        if record.get("rate_from") in (FROM_WORKLOAD, FROM_SEARCH)
+        and "due_ms" in record["workload"]
+    ]
+    if searched:
+        lines += ["", "Each target's ceiling:", "", *_ceilings(searched)]
     return "\n".join(lines)
+
+
+def _ceilings(records: Sequence[dict[str, Any]]) -> list[str]:
+    """The ceilings these runs found, as a Markdown table: for each target, the ceiling over the
+    passes, as a median and a range; the answers due open at it; its p50 and p99 there; and how
+    many runs it took (spec/decisions/0028)."""
+    tried: dict[str | None, dict[int, dict[int, dict[str, Any]]]] = {}
+    for record in records:
+        backend = record["backend"]["service"] if record["backend"] else None
+        by_pass = tried.setdefault(backend, {}).setdefault(record["pass"], {})
+        by_pass[record["workload"]["rate_per_s"]] = record
+    lines = [
+        "| Target | Ceiling, requests a second | Answers open at it | p50 there, ms "
+        "| p99 there, ms | Runs |",
+        "|---|---|---|---|---|---|",
+    ]
+    for backend in sorted(tried, key=lambda name: BACKENDS.index(name) + 1 if name else 0):
+        passes = tried[backend]
+        found: list[Ceiling] = []
+        there: list[dict[str, Any]] = []
+        for runs in passes.values():
+            due_ms = next(iter(runs.values()))["workload"]["due_ms"]
+            kept = {rate: served(run["results"], due_ms) for rate, run in runs.items()}
+            found.append(ceiling(kept))
+            if found[-1].kind != "below":
+                there.append(runs[found[-1].rate]["results"])
+        rates = [point.rate for point in found if point.kind != "below"]
+        due_s = next(iter(next(iter(passes.values())).values()))["workload"]["due_ms"] / 1000
+        lines.append(
+            f"| `{backend or 'the upstream alone'}` | {_rates(found)} "
+            f"| {_whole([rate * due_s for rate in rates])} "
+            f"| {_spread([result['latency_ms']['p50'] for result in there])} "
+            f"| {_spread([result['latency_ms']['p99'] for result in there])} "
+            f"| {sum(len(runs) for runs in passes.values())} |"
+        )
+    return lines
+
+
+def _rates(found: Sequence[Ceiling]) -> str:
+    """Ceilings over the passes: their median and range when each was found; otherwise each
+    pass's, in turn."""
+    if all(point.kind == "found" for point in found):
+        return _whole([point.rate for point in found])
+    return ", ".join(str(point) for point in found)
+
+
+def _whole(values: Sequence[float]) -> str:
+    """Counts over the passes, as whole numbers: their median, and their range."""
+    if not values:
+        return "none"
+    shown = [round(value) for value in (statistics.median(values), min(values), max(values))]
+    middle, low, high = shown
+    return f"{middle}" if len(values) == 1 else f"{middle} ({low} to {high})"
 
 
 def _place(group: tuple[str, str]) -> tuple[int, int, str]:
@@ -338,6 +410,37 @@ def table(paths: Sequence[Path]) -> str:
         _table(upstream, workload, groups[(upstream, workload)])
         for upstream, workload in sorted(groups, key=_place)
     )
+
+
+def measure(
+    runner: Runner,
+    target: Target,
+    workload: Workload,
+    rates: Sequence[int] | None,
+    run_pass: int,
+    out: Callable[[str], object],
+) -> list[Path]:
+    """`workload` against `target` at each of `rates`, lowest first. Without `rates`, at the
+    workload's own, then at each rate the ceiling's search chooses, until it finds the ceiling
+    (spec/decisions/0028)."""
+    paths: list[Path] = []
+    tried: dict[int, bool] = {}
+
+    def once(rate: int, rate_from: str) -> None:
+        paths.append(runner.run(target, workload.at(rate), run_pass, rate_from))
+        out(f"pass {run_pass}, {summary(paths[-1])}")
+        record = json.loads(paths[-1].read_text(encoding="utf-8"))
+        tried[rate] = served(record["results"], workload.due_ms)
+
+    for each in sorted(rates or workload.rates):
+        once(each, FROM_OPTION if rates else FROM_WORKLOAD)
+    if rates:
+        return paths
+    while (chosen := next_rate(tried)) is not None:
+        once(chosen, FROM_SEARCH)
+    found = ceiling(tried)
+    out(f"pass {run_pass}, {target.name}, {workload.name}: ceiling {found} requests a second")
+    return paths
 
 
 def main(
@@ -369,8 +472,8 @@ def main(
         "--rate",
         action="append",
         type=int,
-        help="a rate, in requests a second, instead of each workload's own; may be given more "
-        "than once",
+        help="a rate, in requests a second, instead of each workload's own and its ceiling's "
+        "search; may be given more than once",
     )
     parser.add_argument(
         "--passes",
@@ -392,19 +495,15 @@ def main(
                     targets.append(Target(None, upstream))
                 # The order rotates, so no target always runs first.
                 turn = (run_pass - 1) % len(targets)
-                each: list[list[Load]] = (
-                    [[LLAMA_20]]
-                    if upstream == LLAMA_CPP
-                    else [
-                        [workload.at(rate) for rate in sorted(options.rate or workload.rates)]
-                        for workload in workloads
-                    ]
-                )
-                for loads in each:
-                    for target in targets[turn:] + targets[:turn]:
-                        for load in loads:
-                            paths.append(runner.run(target, load, run_pass))
-                            out(f"pass {run_pass}, {summary(paths[-1])}")
+                order = targets[turn:] + targets[:turn]
+                if upstream == LLAMA_CPP:
+                    for target in order:
+                        paths.append(runner.run(target, LLAMA_20, run_pass))
+                        out(f"pass {run_pass}, {summary(paths[-1])}")
+                    continue
+                for workload in workloads:
+                    for target in order:
+                        paths += measure(runner, target, workload, options.rate, run_pass, out)
     finally:
         runner.restore()
         if paths:

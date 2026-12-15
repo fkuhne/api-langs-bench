@@ -1,6 +1,6 @@
 # 0028. The workloads: whole, streamed and long streams at fixed rates, and a ceiling by one rule
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 
 ## Context
