@@ -11,6 +11,13 @@ name: api-langs-bench
 # measurement, the helpers, runs on HELPER_CPUSET's. Empty, the default, pins nothing. They're
 # repeated in each service: `cpus`, `mem_limit` and `cpuset`.
 
+# The files each backend may open, one for each connection: the runner's own limit, whatever the
+# machine's Docker would give (spec/decisions/0029).
+x-backend-ulimits: &backend-ulimits
+  nofile:
+    soft: 65536
+    hard: 65536
+
 # The contract's settings, the same for every backend (contract/README.md#settings).
 x-backend-environment: &backend-environment
   LLM_PROVIDER: ${LLM_PROVIDER:-fake}
@@ -36,6 +43,7 @@ services:
     cpus: ${BACKEND_CPUS:-1}
     mem_limit: ${BACKEND_MEMORY:-512m}
     cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
     ports:
       - 127.0.0.1:${PYTHON_FASTAPI_PORT:-8001}:8000
     healthcheck:
@@ -63,6 +71,7 @@ services:
     cpus: ${BACKEND_CPUS:-1}
     mem_limit: ${BACKEND_MEMORY:-512m}
     cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
     ports:
       - 127.0.0.1:${GO_NETHTTP_PORT:-8002}:8000
     # The image has no shell, so the server asks itself (spec/decisions/0016).
@@ -90,6 +99,7 @@ services:
     cpus: ${BACKEND_CPUS:-1}
     mem_limit: ${BACKEND_MEMORY:-512m}
     cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
     ports:
       - 127.0.0.1:${GO_GIN_PORT:-8003}:8000
     healthcheck:

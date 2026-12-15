@@ -35,8 +35,8 @@ from bench.workload import LLAMA_20, RATES, STREAM_20, Load, Workload
 # Where the runner's service mounts the repository's `runs/`.
 RUNS_DIR = Path("/runs")
 # The version of a run's file. It changes when a field's meaning does. 3 names the upstream; 4 adds
-# the cores (spec/decisions/0027).
-SCHEMA = 4
+# the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029).
+SCHEMA = 5
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.
@@ -148,8 +148,8 @@ class Runner:
             and {
                 "service": target.backend,
                 "image": self.compose.image(target.backend),
-                # As Docker holds the container to them: 0 is no limit, and a None cpuset any core
-                # (R5).
+                # As Docker holds the container to them: 0 is no limit, a None cpuset any core,
+                # and None open files what Docker's daemon gives (R5).
                 "limits": self.compose.limits(target.backend),
             },
             "upstream": {

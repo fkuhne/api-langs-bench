@@ -49,4 +49,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0026](0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md) | Runs against the local upstreams: the upstream alone as the baseline, a rung at 200, and llama.cpp one request at a time | Accepted | 2026-11-13 |
 | [0027](0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md) | Fairness: 1 CPU and 512 MiB each, the helpers on other cores, and production set-ups without request logs | Accepted | 2026-11-16 |
 | [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md) | The workloads: whole, streamed and long streams at fixed rates, and a ceiling by one rule | Proposed | 2026-12-15 |
-| [0029](0029-every-backend-may-open-65-536-files-set-in-compose.md) | Every backend may open 65,536 files, set in Compose | Proposed | 2026-12-15 |
+| [0029](0029-every-backend-may-open-65-536-files-set-in-compose.md) | Every backend may open 65,536 files, set in Compose | Accepted | 2026-12-15 |

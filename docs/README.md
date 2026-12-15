@@ -73,7 +73,7 @@ New here? Read the contract's first three sections, then the runner's page.
 - **Pass.** One round of runs: every backend at every rate. Several passes show how much a number moves from one run to the next.
 - **Kept the rate.** The load generator managed to send at least 99% of the requests it was due to send. When a backend falls behind, requests queue up, and a run that didn't keep its rate has numbers that need careful reading.
 - **Ceiling.** The highest rate a backend, or a helper, still keeps.
-- **Limits.** The CPU and memory each backend's container may use: the same for every backend, 1 CPU and 512 MiB for now.
+- **Limits.** The CPU, memory and open files each backend's container may use: the same for every backend, 1 CPU, 512 MiB and 65,536 files.
 
 ### Checking
 

@@ -1,6 +1,6 @@
 # 0029. Every backend may open 65,536 files, set in Compose
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-15
 
 ## Context
@@ -47,7 +47,7 @@ Every backend's container may open 65,536 files, soft and hard, set in Compose. 
 
 ## Assumptions to verify
 
-- [ ] Every backend's process runs with 65,536 files, soft and hard. To check by hand in this step, from each process's `/proc/1/limits`.
+- [x] Every backend's process runs with 65,536 files, soft and hard. To check by hand in this step, from each process's `/proc/1/limits`. *2026-12-15, on the Mac: each backend's `/proc/1/limits` read 65,536 soft and 65,536 hard, and `docker inspect` gave the same. The fake server, left as it was, read 524,287 soft and 524,288 hard: Go's own raise.*
 - [ ] 65,536 files bind no backend before its CPU or memory does.
 
 ## Sources

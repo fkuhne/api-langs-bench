@@ -95,7 +95,7 @@ Port 8001 is Python on FastAPI, 8002 is Go on `net/http`, and 8003 is Go on Gin.
 - **One contract.** Every backend implements [the same API](contract/README.md), taken from [ai-bootstrap](https://github.com/fkuhne/ai-bootstrap): a chat answer, whole or streamed, with its errors.
 - **Proof that they do the same work.** [The conformance suite](docs/conformance.md) holds every backend to the contract, and every fake to its timetable.
 - **Code a competent engineer would write.** Each backend follows its ecosystem's documented production set-up, and none is tuned alone to win. One rule holds across them: one process per CPU, and no log line per request ([how each is set up](docs/backends.md#the-rule-they-all-follow)).
-- **The same limits:** 1 CPU and 512 MiB each, one backend running at a time, and the load generator on other cores wherever the machine names them.
+- **The same limits:** 1 CPU, 512 MiB and 65,536 open files each, one backend running at a time, and the load generator on other cores wherever the machine names them.
 - **Load that doesn't wait.** Requests arrive at a fixed rate whatever the backend does, as real users do. A tool that waits for each answer hides the slow moments ([why it matters](docs/benchmarking.md#measuring-latency-without-fooling-ourselves)).
 - **Helpers that are measured first.** The load generator and the fake server are each shown to be far from their own limits.
 - **Runs that are never edited.** Each is saved once, with its commit, its versions, its settings and its machine. Numbers from different machines are never compared.

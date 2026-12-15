@@ -28,6 +28,21 @@ INFO = {
     "Name": "left out",
 }
 
+# Docker's account of each kind of container's limits, cut down.
+BACKEND = {
+    "NanoCpus": 1_000_000_000,
+    "Memory": 536870912,
+    "CpusetCpus": "2,3",
+    "Ulimits": [{"Name": "nofile", "Hard": 65536, "Soft": 65536}],
+}
+HELPER = {"NanoCpus": 0, "Memory": 0, "CpusetCpus": "0,1", "Ulimits": None}
+BACKEND_LIMITS = {
+    "cpus": 1.0,
+    "memory_bytes": 536870912,
+    "cpuset": "2,3",
+    "open_files": {"soft": 65536, "hard": 65536},
+}
+
 
 class Docker:
     """Answers each Docker command the runner makes, and records them with their settings."""
@@ -43,7 +58,7 @@ class Docker:
         if "inspect" in command:
             # The backends on their cores, with their limits; the helpers on theirs, without.
             helper = command[-1].startswith(("fake-server", "llama-cpp"))
-            out = "0 0 0,1\n" if helper else "1000000000 536870912 2,3\n"
+            out = json.dumps(HELPER if helper else BACKEND)
         elif "--quiet" in command:
             out = f"{command[-1]}-f198ed0e450c\n"
         elif "images" in command:
@@ -153,7 +168,7 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
     assert record["upstream"] == {
         "name": "fake-server",
         "image": "sha256:0b89",
-        "limits": {"cpus": 0, "memory_bytes": 0, "cpuset": "0,1"},
+        "limits": {"cpus": 0, "memory_bytes": 0, "cpuset": "0,1", "open_files": None},
     }
     assert record["workload"] == alone.described()
 
@@ -209,7 +224,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 4,
+        "schema": 5,
         "id": "20261109T213005Z-go-gin-fake-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
@@ -217,7 +232,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
         "backend": {
             "service": "go-gin",
             "image": "sha256:0b89",
-            "limits": {"cpus": 1.0, "memory_bytes": 536870912, "cpuset": "2,3"},
+            "limits": BACKEND_LIMITS,
         },
         "upstream": {"name": "fake", "image": None, "limits": None},
         "workload": STREAM_20.described(),

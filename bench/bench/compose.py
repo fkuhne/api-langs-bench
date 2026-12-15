@@ -115,19 +115,24 @@ class Compose:
             raise ComposeError(f"{service} has {len(images)} containers, not one")
         return str(images[0]["ID"])
 
-    def limits(self, service: str) -> dict[str, float | int | str | None]:
-        """The CPU and memory limits Docker holds `service`'s one container to, 0 for none; and
-        the cores it may run on, None when it isn't pinned (spec/decisions/0027)."""
+    def limits(self, service: str) -> dict[str, Any]:
+        """The limits Docker holds `service`'s one container to: its CPUs and memory, 0 for none;
+        the cores it may run on, None when it isn't pinned (spec/decisions/0027); and the files it
+        may open, soft and hard, None when it takes what Docker's daemon gives
+        (spec/decisions/0029)."""
         containers = self._output("ps", "--quiet", service).split()
         if len(containers) != 1:
             raise ComposeError(f"{service} has {len(containers)} containers running, not one")
-        template = "{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.CpusetCpus}}"
-        inspected = self._capture([DOCKER, "inspect", "--format", template, *containers])
-        nano_cpus, memory, *cpuset = inspected.split()
+        inspected = json.loads(
+            self._capture([DOCKER, "inspect", "--format", "{{json .HostConfig}}", *containers])
+        )
+        ulimits = {limit["Name"]: limit for limit in inspected.get("Ulimits") or []}
+        files = ulimits.get("nofile")
         return {
-            "cpus": int(nano_cpus) / 1e9,
-            "memory_bytes": int(memory),
-            "cpuset": cpuset[0] if cpuset else None,
+            "cpus": inspected["NanoCpus"] / 1e9,
+            "memory_bytes": inspected["Memory"],
+            "cpuset": inspected["CpusetCpus"] or None,
+            "open_files": files and {"soft": files["Soft"], "hard": files["Hard"]},
         }
 
     def version(self) -> str:

@@ -1,5 +1,6 @@
 """The Compose driver, against a stand-in for the Docker CLI (spec/decisions/0017)."""
 
+import json
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
@@ -54,26 +55,45 @@ def test_a_fresh_start_makes_the_container_again() -> None:
     assert docker.calls[0][0][-2:] == ["--force-recreate", "go-gin"]
 
 
+def host_config(**fields: object) -> str:
+    """Docker's account of a container's limits, as `docker inspect` gives it, cut down."""
+    return json.dumps({"NanoCpus": 0, "Memory": 0, "CpusetCpus": "", "Ulimits": None} | fields)
+
+
 def test_limits_are_what_docker_holds_the_container_to() -> None:
-    docker = Docker((0, "f198ed0e450c\n", ""), (0, "1000000000 536870912 2,3\n", ""))
+    held = host_config(
+        NanoCpus=1_000_000_000,
+        Memory=536870912,
+        CpusetCpus="2,3",
+        Ulimits=[
+            {"Name": "nproc", "Hard": 100, "Soft": 100},
+            {"Name": "nofile", "Hard": 65536, "Soft": 1024},
+        ],
+    )
+    docker = Docker((0, "f198ed0e450c\n", ""), (0, held, ""))
 
     assert compose(docker).limits("go-gin") == {
         "cpus": 1.0,
         "memory_bytes": 536870912,
         "cpuset": "2,3",
+        "open_files": {"soft": 1024, "hard": 65536},
     }
     assert docker.calls[0][0] == [*BASE, "ps", "--quiet", "go-gin"]
     assert docker.calls[1][0] == [
-        *(DOCKER, "inspect", "--format"),
-        "{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.CpusetCpus}}",
+        *(DOCKER, "inspect", "--format", "{{json .HostConfig}}"),
         "f198ed0e450c",
     ]
 
 
-def test_a_container_on_any_core_has_no_cpuset() -> None:
-    docker = Docker((0, "f198ed0e450c\n", ""), (0, "0 0 \n", ""))
+def test_a_container_with_docker_s_defaults_has_no_cpuset_and_no_open_files() -> None:
+    docker = Docker((0, "f198ed0e450c\n", ""), (0, host_config(), ""))
 
-    assert compose(docker).limits("fake-server") == {"cpus": 0, "memory_bytes": 0, "cpuset": None}
+    assert compose(docker).limits("fake-server") == {
+        "cpus": 0,
+        "memory_bytes": 0,
+        "cpuset": None,
+        "open_files": None,
+    }
 
 
 def test_limits_fail_without_exactly_one_running_container() -> None:

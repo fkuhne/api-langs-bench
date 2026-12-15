@@ -35,6 +35,7 @@ A run is one workload sent to one target at one rate, once. The target is a back
 
 **The limits** ([0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md)):
 - **Every backend's container gets 1 CPU of time and 512 MiB,** from `BACKEND_CPUS` and `BACKEND_MEMORY` in `.env`. Under a 1-CPU limit, Go 1.27.3 sets `GOMAXPROCS` to 2, its minimum, against 4 without one (our run, 2026-11-10).
+- **And 65,536 open files,** soft and hard, one for each connection, set in Compose: what Docker gives otherwise depends on the machine ([0029](../spec/decisions/0029-every-backend-may-open-65-536-files-set-in-compose.md)).
 - **Cores of their own, when the machine names them.** `BACKEND_CPUSET` pins every backend to its cores, such as `2,3`. `HELPER_CPUSET` pins everything else that runs during a measurement to others, such as `0,1`: the runner and its load generator, the conformance suite, the fake server and llama.cpp. Both are empty by default, and then nothing is pinned.
 - **The helpers have no other limit.**
 - **Under Docker Desktop,** the cores are its VM's, not the machine's, so pinning guarantees less there.
@@ -62,10 +63,10 @@ At the end, every backend is left running with the settings `.env` gives. Like t
 
 | Field | What |
 |---|---|
-| `schema` | 4. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
+| `schema` | 5. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
-| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none, and its cores, null when it isn't pinned. Null when the load went straight to the upstream |
+| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default. Null when the load went straight to the upstream |
 | `upstream` | Its name, `fake`, `fake-server` or `llama-cpp`, its image's ID, and its limits, as for the backend. The in-process fake has neither: it's part of the backend |
 | `workload` | The request, the rate, the durations, the connections, and the fake's settings; or, one at a time, the count of requests |
 | `load_generator` | oha's version, its whole command, and the cores it could run on, from the runner's own process |
