@@ -381,6 +381,13 @@ services:
       nofile:
         soft: 65536
         hard: 65536
+    # oha's connections close when it ends, and each waits 60 s in TIME-WAIT, while runs come
+    # every 40 s, to a backend at the same address. Without reuse, and with the default 28,232
+    # ports, the load generator ran out of them past 4,375 requests a second. Set in the runner's
+    # own network namespace only (spec/decisions/0028).
+    sysctls:
+      net.ipv4.tcp_tw_reuse: 1
+      net.ipv4.ip_local_port_range: 1024 65535
 
   # Rewrites a Python project's uv.lock after its dependencies change, then rebuild its checks:
   #   docker compose run --rm python-lock bench

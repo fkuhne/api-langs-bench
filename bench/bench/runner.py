@@ -37,7 +37,8 @@ from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 RUNS_DIR = Path("/runs")
 # The version of a run's file. It changes when a field's meaning does. 3 names the upstream; 4 adds
 # the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029),
-# the workload in the name, and where the rate came from (spec/decisions/0028).
+# the workload in the name, where the rate came from, whether a container stopped, and how the
+# load generator's connections take their ports (spec/decisions/0028).
 SCHEMA = 5
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
@@ -91,6 +92,14 @@ def _load(command: Sequence[str], timeout_s: int) -> str:
     return result.stdout
 
 
+def _network() -> dict[str, Any]:
+    """How this process's TCP connections take their ports: whether a new one may reuse one still
+    in TIME-WAIT, and the range they're taken from (spec/decisions/0028)."""
+    ipv4 = Path("/proc/sys/net/ipv4")
+    low, high = (int(port) for port in (ipv4 / "ip_local_port_range").read_text().split())
+    return {"tcp_tw_reuse": int((ipv4 / "tcp_tw_reuse").read_text()), "local_ports": [low, high]}
+
+
 def _size(to: str, load: Load) -> int:
     """The size of one answer's body, asked for once."""
     request = urllib.request.Request(  # noqa: S310
@@ -119,6 +128,8 @@ class Runner:
     repository: Callable[[], dict[str, Any]] = lambda: repository.describe(PROJECT_DIR)
     # The cores this process, and so the load generator it starts, may run on.
     cores: Callable[[], list[int]] = lambda: sorted(os.sched_getaffinity(0))
+    # How the load generator's connections take their ports.
+    network: Callable[[], dict[str, Any]] = _network
 
     def run(
         self, target: Target, workload: Load, run_pass: int = 1, rate_from: str = FROM_WORKLOAD
@@ -137,6 +148,24 @@ class Runner:
             sent = workload
         else:
             sent = workload.alone()
+        # Read while they run: a backend past its memory limit may not outlive the load.
+        backend: dict[str, Any] | None = None
+        if target.backend:
+            backend = {
+                "service": target.backend,
+                "image": self.compose.image(target.backend),
+                # As Docker holds the container to them: 0 is no limit, a None cpuset any core,
+                # and None open files what Docker's daemon gives (R5).
+                "limits": self.compose.limits(target.backend),
+            }
+        upstream: dict[str, Any] = {
+            "name": target.upstream,
+            # The in-process fake is part of the backend's own image, and its limits.
+            "image": None if target.upstream == IN_PROCESS else self.compose.image(target.upstream),
+            "limits": None
+            if target.upstream == IN_PROCESS
+            else self.compose.limits(target.upstream),
+        }
         timers = Tolerance.of(self.probe())
         started = self.now()
         to = target.url(sent.path)
@@ -146,6 +175,13 @@ class Runner:
         warmup = oha.parse(self._send(sent, to, warmup=True))
         command = oha.command(sent, to)
         measured = oha.parse(self._send(sent, to))
+        # None while it ran to the end; otherwise its exit code, and whether its memory limit
+        # killed it.
+        if backend:
+            backend["stopped"] = self.compose.stopped(backend["service"])
+        upstream["stopped"] = (
+            None if target.upstream == IN_PROCESS else self.compose.stopped(target.upstream)
+        )
         docker = self.compose.docker_info()
         record = {
             "schema": SCHEMA,
@@ -155,30 +191,15 @@ class Runner:
             "rate_from": rate_from,
             "target": target.name,
             # None when the load goes straight to the upstream.
-            "backend": target.backend
-            and {
-                "service": target.backend,
-                "image": self.compose.image(target.backend),
-                # As Docker holds the container to them: 0 is no limit, a None cpuset any core,
-                # and None open files what Docker's daemon gives (R5).
-                "limits": self.compose.limits(target.backend),
-            },
-            "upstream": {
-                "name": target.upstream,
-                # The in-process fake is part of the backend's own image, and its limits.
-                "image": None
-                if target.upstream == IN_PROCESS
-                else self.compose.image(target.upstream),
-                "limits": None
-                if target.upstream == IN_PROCESS
-                else self.compose.limits(target.upstream),
-            },
+            "backend": backend,
+            "upstream": upstream,
             "workload": sent.described(),
             "load_generator": {
                 "name": "oha",
                 "version": self.load([oha.OHA, "--version"], GRACE_S).strip().removeprefix("oha "),
                 "command": command,
                 "cores": self.cores(),
+                "network": self.network(),
             },
             "repository": self.repository(),
             "machine": {
@@ -239,6 +260,11 @@ def summary(path: Path) -> str:
     latency = results["latency_ms"]
     kept = "" if results["rate_kept"] else ", THE LOAD WASN'T KEPT"
     kept += "" if results["complete"] else ", NOT EVERY ANSWER WAS WHOLE"
+    for role, container in (("BACKEND", record["backend"]), ("UPSTREAM", record["upstream"])):
+        if container and container.get("stopped"):
+            stopped = container["stopped"]
+            memory = ", out of memory" if stopped["out_of_memory"] else ""
+            kept += f", THE {role} STOPPED (exit {stopped['exit_code']}{memory})"
     return (
         f"{record['target']}, {record['workload']['name']} at {_load_of(record['workload'])}: "
         f"{results['requests']} requests of {results['requests_due']} due{kept}; "

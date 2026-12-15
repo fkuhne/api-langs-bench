@@ -135,6 +135,19 @@ class Compose:
             "open_files": files and {"soft": files["Soft"], "hard": files["Hard"]},
         }
 
+    def stopped(self, service: str) -> dict[str, Any] | None:
+        """None while `service`'s one container runs. Once it has stopped, its exit code, and
+        whether the kernel killed it for going past its memory limit."""
+        containers = self._output("ps", "--all", "--quiet", service).split()
+        if len(containers) != 1:
+            raise ComposeError(f"{service} has {len(containers)} containers, not one")
+        state = json.loads(
+            self._capture([DOCKER, "inspect", "--format", "{{json .State}}", *containers])
+        )
+        if state["Running"]:
+            return None
+        return {"exit_code": state["ExitCode"], "out_of_memory": state["OOMKilled"]}
+
     def version(self) -> str:
         """This Compose's version."""
         return self._output("version", "--short").strip()

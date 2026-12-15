@@ -150,6 +150,35 @@ def test_state_fails_without_exactly_one_container() -> None:
         compose(Docker((0, "\n", ""))).state("go-gin")
 
 
+def container_state(**fields: object) -> str:
+    """Docker's account of a container's state, cut down."""
+    running = {"Status": "running", "Running": True, "OOMKilled": False, "ExitCode": 0}
+    return json.dumps(running | fields)
+
+
+def test_a_running_container_hasnt_stopped() -> None:
+    docker = Docker((0, "f198ed0e450c\n", ""), (0, container_state(), ""))
+
+    assert compose(docker).stopped("go-nethttp") is None
+    assert docker.calls[0][0] == [*BASE, "ps", "--all", "--quiet", "go-nethttp"]
+    assert docker.calls[1][0] == [
+        *(DOCKER, "inspect", "--format", "{{json .State}}"),
+        "f198ed0e450c",
+    ]
+
+
+def test_a_container_killed_for_its_memory_says_so() -> None:
+    killed = container_state(Status="exited", Running=False, OOMKilled=True, ExitCode=137)
+    docker = Docker((0, "f198ed0e450c\n", ""), (0, killed, ""))
+
+    assert compose(docker).stopped("go-nethttp") == {"exit_code": 137, "out_of_memory": True}
+
+
+def test_stopped_fails_without_exactly_one_container() -> None:
+    with pytest.raises(ComposeError, match="has 2 containers"):
+        compose(Docker((0, "f198ed0e450c\n0b89d1e2f3a4\n", ""))).stopped("go-gin")
+
+
 def test_stop_stops_every_service_named() -> None:
     docker = Docker((0, "", ""))
 

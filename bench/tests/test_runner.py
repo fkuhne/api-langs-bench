@@ -15,7 +15,7 @@ import pytest
 
 from bench import oha
 from bench.compose import Compose
-from bench.runner import Runner, Target, _load, _size, main, save, summary, table
+from bench.runner import Runner, Target, _load, _network, _size, main, save, summary, table
 from bench.workload import LLAMA_20, STREAM_20
 from tests.test_oha import OUTPUT
 
@@ -37,6 +37,8 @@ BACKEND = {
     "Ulimits": [{"Name": "nofile", "Hard": 65536, "Soft": 65536}],
 }
 HELPER = {"NanoCpus": 0, "Memory": 0, "CpusetCpus": "0,1", "Ulimits": None}
+# How the load generator's connections take their ports, as the runner's service sets it.
+NETWORK = {"tcp_tw_reuse": 1, "local_ports": [1024, 65535]}
 BACKEND_LIMITS = {
     "cpus": 1.0,
     "memory_bytes": 536870912,
@@ -50,13 +52,22 @@ class Docker:
 
     def __init__(self) -> None:
         self.calls: list[tuple[list[str], dict[str, str]]] = []
+        # The services whose containers the kernel kills during the load, for their memory.
+        self.killed: tuple[str, ...] = ()
 
     def __call__(
         self, command: Sequence[str], environment: Mapping[str, str]
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((list(command), dict(environment)))
         out = ""
-        if "inspect" in command:
+        if "inspect" in command and "{{json .State}}" in command:
+            killed = command[-1].startswith(self.killed)
+            out = json.dumps(
+                {"Running": False, "ExitCode": 137, "OOMKilled": True}
+                if killed
+                else {"Running": True, "ExitCode": 0, "OOMKilled": False}
+            )
+        elif "inspect" in command:
             # The backends on their cores, with their limits; the helpers on theirs, without.
             helper = command[-1].startswith(("fake-server", "llama-cpp"))
             out = json.dumps(HELPER if helper else BACKEND)
@@ -134,6 +145,7 @@ def runner(docker: Docker, load: Oha, tmp_path: Path) -> Runner:
         probe=lambda: [1.0, 2.0, 3.0],
         repository=lambda: {"commit": "0ed94a9", "dirty": False},
         cores=lambda: [0, 1],
+        network=lambda: NETWORK,
     )
 
 
@@ -196,6 +208,7 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
         "name": "fake-server",
         "image": "sha256:0b89",
         "limits": {"cpus": 0, "memory_bytes": 0, "cpuset": "0,1", "open_files": None},
+        "stopped": None,
     }
     assert record["workload"] == alone.described()
 
@@ -261,14 +274,16 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
             "service": "go-gin",
             "image": "sha256:0b89",
             "limits": BACKEND_LIMITS,
+            "stopped": None,
         },
-        "upstream": {"name": "fake", "image": None, "limits": None},
+        "upstream": {"name": "fake", "image": None, "limits": None, "stopped": None},
         "workload": STREAM_20.described(),
         "load_generator": {
             "name": "oha",
             "version": "1.16.0",
             "command": oha.command(STREAM_20, "http://go-gin:8000/api/chat/stream"),
             "cores": [0, 1],
+            "network": NETWORK,
         },
         "repository": {"commit": "0ed94a9", "dirty": False},
         "machine": {
@@ -308,6 +323,31 @@ def test_the_summary_is_one_line_on_the_run(runner: Runner) -> None:
         "latency p50 241.343 ms, p95 243.347, p99 253.711; first byte p50 0.726; "
         "saved as runs/20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     )
+
+
+def test_a_backend_killed_during_the_load_is_recorded_and_the_run_saved(
+    runner: Runner, docker: Docker
+) -> None:
+    docker.killed = ("go-gin",)
+
+    path = runner.run(GIN_VIA_SERVER, STREAM_20.at(1000))
+
+    record = json.loads(path.read_text())
+    assert record["backend"]["limits"] == BACKEND_LIMITS
+    assert record["backend"]["stopped"] == {"exit_code": 137, "out_of_memory": True}
+    assert record["upstream"]["stopped"] is None
+    # Its limits were read while it ran, before it was asked whether it had stopped.
+    inspected = [call[3] for call, _ in docker.calls if call[1] == "inspect"]
+    assert inspected == ["{{json .HostConfig}}"] * 2 + ["{{json .State}}"] * 2
+    assert ", THE BACKEND STOPPED (exit 137, out of memory);" in summary(path)
+
+
+def test_the_summary_says_when_the_upstream_stopped(runner: Runner, docker: Docker) -> None:
+    docker.killed = ("fake-server",)
+
+    line = summary(runner.run(SERVER_ALONE, STREAM_20))
+
+    assert ", THE UPSTREAM STOPPED (exit 137, out of memory);" in line
 
 
 def test_the_summary_says_when_the_load_wasnt_kept(runner: Runner, tmp_path: Path) -> None:
@@ -755,3 +795,11 @@ def test_the_default_size_is_one_answers_body_in_bytes() -> None:
     assert received == [
         ("/api/chat/stream", json.dumps(STREAM_20.body).encode(), "application/json")
     ]
+
+
+def test_the_default_network_is_read_from_this_processs_kernel_settings() -> None:
+    network = _network()
+
+    assert network["tcp_tw_reuse"] in (0, 1, 2)
+    low, high = network["local_ports"]
+    assert 0 < low < high <= 65535
