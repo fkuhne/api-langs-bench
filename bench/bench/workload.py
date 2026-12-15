@@ -1,4 +1,5 @@
-"""The workloads the runner sends (spec/decisions/0018, spec/decisions/0026)."""
+"""The workloads the runner sends (spec/decisions/0018, spec/decisions/0026,
+spec/decisions/0028)."""
 
 import math
 from dataclasses import dataclass, field, replace
@@ -6,7 +7,8 @@ from typing import Any
 
 from bench.fake import FakeSettings
 
-CONNECTIONS_PER_OPEN = 4
+# The connections beyond the answers due open: one second of requests (spec/decisions/0028).
+HEADROOM_S = 1
 
 QUESTION = [{"role": "user", "content": "In one sentence, what is an LLM?"}]
 
@@ -39,19 +41,22 @@ class Workload:
     rate: int
     duration_s: int
     warmup_s: int
+    # The rates the runner sends it at, in requests a second, lowest first.
+    rates: tuple[int, ...]
     method: str = field(default="POST")
 
     @property
     def connections(self) -> int:
-        """Four times the answers open at once while the backend keeps its pace. That's enough
-        for no request to wait for one, and few enough for each to be reused within about a
-        second, before any server's idle timeout (spec/decisions/0020)."""
-        return math.ceil(CONNECTIONS_PER_OPEN * self.rate * self.due_ms / 1000)
+        """The answers due open at once, plus one second of requests. No request then waits for
+        a connection while the backend keeps its pace, and each connection waits about a second
+        between answers, whatever their length: well within any server's idle timeout, such as
+        uvicorn's 5 s (spec/decisions/0028)."""
+        return math.ceil(self.rate * (self.due_ms / 1000 + HEADROOM_S))
 
     @property
     def label(self) -> str:
-        """The load, for a run's name."""
-        return f"{self.rate}rps"
+        """The workload and its load, for a run's name."""
+        return f"{self.name}-{self.rate}rps"
 
     @property
     def environment(self) -> dict[str, str]:
@@ -99,8 +104,8 @@ class OneAtATime:
 
     @property
     def label(self) -> str:
-        """The load, for a run's name."""
-        return f"{self.requests}x1"
+        """The workload and its load, for a run's name."""
+        return f"{self.name}-{self.requests}x1"
 
     @property
     def environment(self) -> dict[str, str]:
@@ -130,22 +135,40 @@ class OneAtATime:
 
 type Load = Workload | OneAtATime
 
-# 20 tokens: the first at 50 ms, then one every 10 ms, so each stream is due to end at 240 ms, and
-# about 24 are open at once at 100 requests a second.
+# The fakes' pace in every workload: the first token at 50 ms, then one every 10 ms.
+PACE = FakeSettings(first_token_ms=50, token_gap_ms=10)
+# The rates for answers of 20 tokens, in requests a second (spec/decisions/0028).
+RATES_20 = (100, 200, 500, 1000, 2000)
+
+# A stream of 20 tokens, due to end at 240 ms: about 24 open at once at 100 requests a second.
 STREAM_20 = Workload(
     name="stream-20",
     path="/api/chat/stream",
     body={"messages": QUESTION, "parameters": {"max_tokens": 20}},
-    settings=FakeSettings(first_token_ms=50, token_gap_ms=10),
+    settings=PACE,
     due_ms=240,
     rate=100,
     duration_s=30,
     warmup_s=5,
+    rates=RATES_20,
 )
 
-# The rates the runner sends by default, in requests a second: provisional until plan step 3.2
-# (spec/decisions/0020, spec/decisions/0026).
-RATES = (100, 200, 500, 1000, 2000)
+# The same 20 tokens as a whole answer, which comes when its last token would have: at 240 ms.
+WHOLE_20 = replace(STREAM_20, name="whole-20", path="/api/chat")
+
+# A stream of 250 tokens at the same pace, due to end at 2,540 ms: about 100 to 2,540 open at once
+# at its rates, for many open streams.
+STREAM_LONG = replace(
+    STREAM_20,
+    name="stream-long",
+    body={"messages": QUESTION, "parameters": {"max_tokens": 250}},
+    due_ms=2540,
+    rate=40,
+    rates=(40, 100, 200, 400, 1000),
+)
+
+# Every workload sent at fixed rates, in the order the runner sends them.
+WORKLOADS = (STREAM_20, WHOLE_20, STREAM_LONG)
 
 # For llama.cpp: a stream of 20 tokens, the same work every time. A seed and a temperature of 0
 # fix the model's choices, and Qwen's own switch turns its reasoning off, so the tokens are the

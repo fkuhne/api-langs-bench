@@ -1,4 +1,5 @@
-"""The runner, with stand-ins for Docker and oha (spec/decisions/0018, spec/decisions/0026)."""
+"""The runner, with stand-ins for Docker and oha (spec/decisions/0018, spec/decisions/0026,
+spec/decisions/0028)."""
 
 import http.server
 import json
@@ -163,7 +164,7 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
         90,
     )
     record = json.loads(path.read_text())
-    assert path.name == "20261109T213005Z-fake-server-alone-500rps.json"
+    assert path.name == "20261109T213005Z-fake-server-alone-stream-20-500rps.json"
     assert (record["target"], record["backend"]) == ("fake-server-alone", None)
     assert record["upstream"] == {
         "name": "fake-server",
@@ -192,7 +193,7 @@ def test_llama_cpp_keeps_running_and_takes_one_request_at_a_time(
         (oha.command(LLAMA_20, url), 30 * 30 + 60),
     ]
     record = json.loads(path.read_text())
-    assert path.name == "20261109T213005Z-go-gin-llama-cpp-30x1.json"
+    assert path.name == "20261109T213005Z-go-gin-llama-cpp-llama-20-30x1.json"
     assert record["upstream"]["name"] == "llama-cpp"
     assert record["results"]["requests_due"] == 30
     # A real model's answers vary in size, so none is taken as the measure.
@@ -221,11 +222,11 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     path = runner.run(GIN, STREAM_20, 2)
 
     record: dict[str, Any] = json.loads(path.read_text())
-    assert path.name == "20261109T213005Z-go-gin-fake-100rps.json"
+    assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
         "schema": 5,
-        "id": "20261109T213005Z-go-gin-fake-100rps",
+        "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
         "target": "go-gin-fake",
@@ -274,11 +275,11 @@ def test_the_summary_is_one_line_on_the_run(runner: Runner) -> None:
     line = summary(runner.run(GIN, STREAM_20))
 
     assert line == (
-        "go-gin-fake at 100/s: 3000 requests of 3000 due, NOT EVERY ANSWER WAS WHOLE; "
+        "go-gin-fake, stream-20 at 100/s: 3000 requests of 3000 due, NOT EVERY ANSWER WAS WHOLE; "
         "statuses {'200': 2990, '503': 4}, "
         "errors {'connection closed before message completed': 6}; "
         "latency p50 241.343 ms, p95 243.347, p99 253.711; first byte p50 0.726; "
-        "saved as runs/20261109T213005Z-go-gin-fake-100rps.json"
+        "saved as runs/20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     )
 
 
@@ -290,7 +291,8 @@ def test_the_summary_says_when_the_load_wasnt_kept(runner: Runner, tmp_path: Pat
     line = summary(save(record, tmp_path))
 
     assert line.startswith(
-        "llama-cpp-alone at 30, one at a time: 12 requests of 30 due, THE LOAD WASN'T KEPT;"
+        "llama-cpp-alone, llama-20 at 30, one at a time: 12 requests of 30 due, "
+        "THE LOAD WASN'T KEPT;"
     )
 
 
@@ -305,7 +307,7 @@ def ran(lines: list[str]) -> list[str]:
     return [line.split(":")[0] for line in lines if line.startswith("pass ")]
 
 
-def test_main_runs_every_backend_from_both_fakes_at_every_rate_in_three_passes(
+def test_main_runs_every_workload_to_every_backend_from_both_fakes_in_three_passes(
     runner: Runner, docker: Docker, tmp_path: Path
 ) -> None:
     lines: list[str] = []
@@ -313,18 +315,24 @@ def test_main_runs_every_backend_from_both_fakes_at_every_rate_in_three_passes(
     code = main([], ticking(runner), lines.append)
 
     assert code == 0
-    # Three backends from the in-process fake; three and the fake server alone through it.
-    assert len(list(tmp_path.iterdir())) == 3 * (3 + 4) * 5
+    # Three backends from the in-process fake; three and the fake server alone through it. Each
+    # gets three workloads at five rates.
+    assert len(list(tmp_path.iterdir())) == 3 * (3 + 4) * 3 * 5
     assert ran(lines)[:6] == [
-        "pass 1, python-fastapi-fake at 100/s",
-        "pass 1, python-fastapi-fake at 200/s",
-        "pass 1, python-fastapi-fake at 500/s",
-        "pass 1, python-fastapi-fake at 1000/s",
-        "pass 1, python-fastapi-fake at 2000/s",
-        "pass 1, go-nethttp-fake at 100/s",
+        "pass 1, python-fastapi-fake, stream-20 at 100/s",
+        "pass 1, python-fastapi-fake, stream-20 at 200/s",
+        "pass 1, python-fastapi-fake, stream-20 at 500/s",
+        "pass 1, python-fastapi-fake, stream-20 at 1000/s",
+        "pass 1, python-fastapi-fake, stream-20 at 2000/s",
+        "pass 1, go-nethttp-fake, stream-20 at 100/s",
     ]
-    assert ran(lines)[15] == "pass 1, python-fastapi-fake-server at 100/s"
-    assert ran(lines)[30] == "pass 1, fake-server-alone at 100/s"
+    assert ran(lines)[15] == "pass 1, python-fastapi-fake, whole-20 at 100/s"
+    assert ran(lines)[30:32] == [
+        "pass 1, python-fastapi-fake, stream-long at 40/s",
+        "pass 1, python-fastapi-fake, stream-long at 100/s",
+    ]
+    assert ran(lines)[45] == "pass 1, python-fastapi-fake-server, stream-20 at 100/s"
+    assert ran(lines)[60] == "pass 1, fake-server-alone, stream-20 at 100/s"
     assert ups(docker)[-4:] == [
         ("python-fastapi", False, {}),
         ("go-nethttp", False, {}),
@@ -336,9 +344,11 @@ def test_main_runs_every_backend_from_both_fakes_at_every_rate_in_three_passes(
 def test_the_targets_order_rotates_from_one_pass_to_the_next(runner: Runner) -> None:
     lines: list[str] = []
 
-    main(["--rate", "100", "--upstream", "fake-server"], ticking(runner), lines.append)
+    arguments = ["--rate", "100", "--upstream", "fake-server", "--workload", "stream-20"]
 
-    assert [line.removesuffix(" at 100/s") for line in ran(lines)] == [
+    main(arguments, ticking(runner), lines.append)
+
+    assert [line.removesuffix(", stream-20 at 100/s") for line in ran(lines)] == [
         *("pass 1, python-fastapi-fake-server", "pass 1, go-nethttp-fake-server"),
         *("pass 1, go-gin-fake-server", "pass 1, fake-server-alone"),
         *("pass 2, go-nethttp-fake-server", "pass 2, go-gin-fake-server"),
@@ -349,14 +359,14 @@ def test_the_targets_order_rotates_from_one_pass_to_the_next(runner: Runner) -> 
 
 
 def test_main_runs_only_what_is_named(runner: Runner, tmp_path: Path) -> None:
-    arguments = ["--upstream", "fake", "--backend", "go-nethttp"]
-    arguments += ["--rate", "500", "--rate", "50", "--passes", "1"]
+    arguments = ["--upstream", "fake", "--backend", "go-nethttp", "--workload", "whole-20"]
+    arguments += ["--rate", "500", "--rate", "50", "--passes", "1", "--workload", "whole-20"]
 
     main(arguments, ticking(runner), lambda line: None)
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "20261109T213000Z-go-nethttp-fake-50rps.json",
-        "20261109T213001Z-go-nethttp-fake-500rps.json",
+        "20261109T213000Z-go-nethttp-fake-whole-20-50rps.json",
+        "20261109T213001Z-go-nethttp-fake-whole-20-500rps.json",
     ]
 
 
@@ -370,15 +380,16 @@ def test_llama_cpp_is_run_only_when_asked_and_one_at_a_time(runner: Runner) -> N
     )
 
     assert ran(lines) == [
-        "pass 1, go-gin-llama-cpp at 30, one at a time",
-        "pass 1, llama-cpp-alone at 30, one at a time",
+        "pass 1, go-gin-llama-cpp, llama-20 at 30, one at a time",
+        "pass 1, llama-cpp-alone, llama-20 at 30, one at a time",
     ]
 
 
-def test_main_ends_with_a_table_for_each_upstream(runner: Runner) -> None:
+def test_main_ends_with_a_table_for_each_upstream_and_workload(runner: Runner) -> None:
     lines: list[str] = []
+    arguments = ["--backend", "go-gin", "--rate", "100", "--passes", "2"]
 
-    main(["--backend", "go-gin", "--rate", "100", "--passes", "2"], ticking(runner), lines.append)
+    main([*arguments, "--workload", "stream-20"], ticking(runner), lines.append)
 
     header = (
         "| Target | Load | Runs | p50, ms | p99, ms | First token p50, ms "
@@ -388,13 +399,13 @@ def test_main_ends_with_a_table_for_each_upstream(runner: Runner) -> None:
     numbers = "| 100/s | 2 | 241.3 (241.3 to 241.3) | 253.7 (253.7 to 253.7) | 0.7 (0.7 to 0.7) "
     assert lines[-2] == ""
     assert lines[-1].splitlines() == [
-        "**From each backend's in-process fake**",
+        "**From each backend's in-process fake: `stream-20`**",
         "",
         header,
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
         f"| `go-gin` {numbers}| n/a | n/a | 6000 | 20 | 2 of 2 | 0 of 2 |",
         "",
-        "**Through the fake server**",
+        "**Through the fake server: `stream-20`**",
         "",
         header,
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
@@ -418,6 +429,7 @@ def a_run(
     p99: float | None,
     *,
     upstream: str = "fake",
+    workload: str = "stream-20",
     run_pass: int = 1,
     first: float | None = 51.0,
     good: int = 3000,
@@ -428,7 +440,7 @@ def a_run(
         "pass": run_pass,
         "backend": {"service": backend} if backend else None,
         "upstream": {"name": upstream},
-        "workload": {"rate_per_s": rate},
+        "workload": {"name": workload, "rate_per_s": rate},
         "results": {
             "requests": 3000,
             "statuses": {"200": good} if good else {},
@@ -512,6 +524,31 @@ def test_the_added_time_is_the_backends_p50_less_the_upstreams_own_in_the_same_p
     ]
 
 
+def test_the_tables_follow_the_upstreams_then_the_workloads_in_the_runners_order(
+    tmp_path: Path,
+) -> None:
+    paths = saved(
+        [
+            a_run("go-gin", 40, 2541.0, 2550.0, upstream="fake-server", workload="stream-long"),
+            a_run("go-gin", 100, 241.0, 250.0, workload="an-older-workload"),
+            a_run("go-gin", 100, 241.0, 250.0, workload="stream-long"),
+            a_run("go-gin", 100, 241.0, 250.0, workload="whole-20"),
+            a_run("go-gin", 100, 241.0, 250.0),
+        ],
+        tmp_path,
+    )
+
+    titles = [line for line in table(paths).splitlines() if line.startswith("**")]
+
+    assert titles == [
+        "**From each backend's in-process fake: `stream-20`**",
+        "**From each backend's in-process fake: `whole-20`**",
+        "**From each backend's in-process fake: `stream-long`**",
+        "**From each backend's in-process fake: `an-older-workload`**",
+        "**Through the fake server: `stream-long`**",
+    ]
+
+
 def test_a_time_no_run_gave_adds_nothing(tmp_path: Path) -> None:
     paths = saved(
         [
@@ -533,7 +570,7 @@ def test_llama_cpps_table_names_its_load(runner: Runner, tmp_path: Path) -> None
 
     lines = table(paths).splitlines()
 
-    assert lines[0] == "**Through llama.cpp**"
+    assert lines[0] == "**Through llama.cpp: `llama-20`**"
     assert lines[4].startswith(
         "| `llama-cpp alone` | 30, one at a time | 1 | 241.3 | 253.7 | 0.7 | n/a"
     )

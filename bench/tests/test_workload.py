@@ -1,28 +1,69 @@
-"""The workloads, and where the backends are (spec/decisions/0018)."""
+"""The workloads, and where the backends are (spec/decisions/0018, spec/decisions/0028)."""
+
+from typing import Any
 
 from bench.backends import BACKENDS, MODELS, UPSTREAMS, upstream_settings, upstream_url, url
 from bench.contract import Contract
 from bench.fake import answer
-from bench.workload import LLAMA_20, RATES, STREAM_20, upstream_body
+from bench.workload import (
+    LLAMA_20,
+    STREAM_20,
+    STREAM_LONG,
+    WHOLE_20,
+    WORKLOADS,
+    upstream_body,
+)
 
 CHAT_REQUEST = "#/components/schemas/ChatRequest"
 
 
-def test_the_workloads_body_is_a_valid_request() -> None:
-    assert Contract().validator(CHAT_REQUEST).is_valid(STREAM_20.body)
+def test_every_workloads_body_is_a_valid_request() -> None:
+    validator = Contract().validator(CHAT_REQUEST)
+
+    assert all(validator.is_valid(workload.body) for workload in WORKLOADS)
 
 
-def test_each_stream_is_due_to_end_at_240_ms() -> None:
-    body = STREAM_20.body
+def test_each_answer_is_due_when_the_fakes_timetable_ends_it() -> None:
+    def due(body: dict[str, Any]) -> tuple[int, int]:
+        got = answer(STREAM_20.settings, Contract().tokens, body["messages"], body["parameters"])
+        return len(got.content), got.due_ms
 
-    got = answer(STREAM_20.settings, Contract().tokens, body["messages"], body["parameters"])
+    assert [due(workload.body) for workload in WORKLOADS] == [(20, 240), (20, 240), (250, 2540)]
+    assert [workload.due_ms for workload in WORKLOADS] == [240, 240, 2540]
 
-    assert (len(got.content), got.due_ms) == (20, STREAM_20.due_ms) == (20, 240)
+
+def test_the_workloads_differ_only_in_their_answers_shape_and_rates() -> None:
+    assert [(workload.name, workload.path) for workload in WORKLOADS] == [
+        ("stream-20", "/api/chat/stream"),
+        ("whole-20", "/api/chat"),
+        ("stream-long", "/api/chat/stream"),
+    ]
+    assert WHOLE_20.body == STREAM_20.body
+    assert {workload.settings for workload in WORKLOADS} == {STREAM_20.settings}
+    assert [workload.rates for workload in WORKLOADS] == [
+        (100, 200, 500, 1000, 2000),
+        (100, 200, 500, 1000, 2000),
+        (40, 100, 200, 400, 1000),
+    ]
+    assert [workload.rate for workload in WORKLOADS] == [100, 100, 40]
 
 
-def test_the_connections_are_four_times_the_streams_open_at_once() -> None:
-    assert [STREAM_20.at(rate).connections for rate in RATES] == [96, 192, 480, 960, 1920]
-    assert STREAM_20.at(3).connections == 3
+def test_the_connections_are_the_answers_due_open_and_a_second_of_requests() -> None:
+    assert [STREAM_20.at(rate).connections for rate in STREAM_20.rates] == [
+        124,
+        248,
+        620,
+        1240,
+        2480,
+    ]
+    assert [STREAM_LONG.at(rate).connections for rate in STREAM_LONG.rates] == [
+        142,
+        354,
+        708,
+        1416,
+        3540,
+    ]
+    assert STREAM_20.at(3).connections == 4
 
 
 def test_another_rate_changes_nothing_else() -> None:
@@ -45,7 +86,7 @@ def test_a_run_records_the_whole_workload() -> None:
         "rate_per_s": 100,
         "duration_s": 30,
         "warmup_s": 5,
-        "connections": 96,
+        "connections": 124,
         "due_ms": 240,
         "settings": {
             "LLM_PROVIDER": "fake",
@@ -75,10 +116,11 @@ def test_each_upstream_has_its_settings_and_its_models_name() -> None:
 
 def test_a_workloads_label_and_settings_are_its_own() -> None:
     assert (STREAM_20.at(500).label, STREAM_20.environment) == (
-        "500rps",
+        "stream-20-500rps",
         STREAM_20.settings.environment(),
     )
-    assert (LLAMA_20.label, LLAMA_20.environment) == ("30x1", {})
+    assert STREAM_LONG.at(1000).label == "stream-long-1000rps"
+    assert (LLAMA_20.label, LLAMA_20.environment) == ("llama-20-30x1", {})
 
 
 def test_the_upstream_alone_gets_what_a_backends_client_sends() -> None:
@@ -93,6 +135,13 @@ def test_the_upstream_alone_gets_what_a_backends_client_sends() -> None:
         "stream_options": {"include_usage": True},
     }
     assert (alone.rate, alone.settings, alone.name) == (100, STREAM_20.settings, "stream-20")
+
+
+def test_the_upstream_alone_gets_a_whole_answers_request_for_whole_20() -> None:
+    alone = WHOLE_20.alone()
+
+    assert (alone.path, alone.name, alone.due_ms) == ("/v1/chat/completions", "whole-20", 240)
+    assert alone.body == {"max_tokens": 20, "model": "local", "messages": WHOLE_20.body["messages"]}
 
 
 def test_a_whole_answers_request_asks_for_no_stream() -> None:

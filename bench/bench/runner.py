@@ -1,8 +1,8 @@
-"""The runner: a workload sent to each backend in turn, from each upstream, in passes, each run
-saved once (spec/decisions/0018, spec/decisions/0020, spec/decisions/0026).
+"""The runner: each workload sent to each backend in turn, from each upstream, in passes, each run
+saved once (spec/decisions/0018, spec/decisions/0020, spec/decisions/0026, spec/decisions/0028).
 
-    docker compose run --rm runner [--upstream NAME]... [--backend NAME]... [--rate N]...
-                                   [--passes N]
+    docker compose run --rm runner [--upstream NAME]... [--workload NAME]... [--backend NAME]...
+                                   [--rate N]... [--passes N]
 """
 
 import argparse
@@ -30,7 +30,7 @@ from bench.backends import (
 )
 from bench.compose import PROJECT_DIR, Compose
 from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance, probe
-from bench.workload import LLAMA_20, RATES, STREAM_20, Load, Workload
+from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 
 # Where the runner's service mounts the repository's `runs/`.
 RUNS_DIR = Path("/runs")
@@ -48,7 +48,10 @@ GRACE_S = 2 * oha.REQUEST_TIMEOUT_S
 # model, so it's run only when asked (spec/decisions/0026).
 UPSTREAMS = (IN_PROCESS, FAKE_SERVER, LLAMA_CPP)
 DEFAULT_UPSTREAMS = (IN_PROCESS, FAKE_SERVER)
-# What each upstream's table is headed with.
+# Each workload sent at fixed rates, by its name, and the order of every workload's tables.
+WORKLOAD_NAMES = {workload.name: workload for workload in WORKLOADS}
+ORDER = (*WORKLOAD_NAMES, LLAMA_20.name)
+# What each upstream's tables are headed with.
 TITLES = {
     IN_PROCESS: "From each backend's in-process fake",
     FAKE_SERVER: "Through the fake server",
@@ -229,7 +232,7 @@ def summary(path: Path) -> str:
     kept = "" if results["rate_kept"] else ", THE LOAD WASN'T KEPT"
     kept += "" if results["complete"] else ", NOT EVERY ANSWER WAS WHOLE"
     return (
-        f"{record['target']} at {_load_of(record['workload'])}: "
+        f"{record['target']}, {record['workload']['name']} at {_load_of(record['workload'])}: "
         f"{results['requests']} requests of {results['requests_due']} due{kept}; "
         f"statuses {results['statuses']}, errors {results['errors']}; "
         f"latency p50 {latency['p50']} ms, p95 {latency['p95']}, p99 {latency['p99']}; "
@@ -270,8 +273,8 @@ def _order(key: tuple[str | None, str, int]) -> tuple[int, int]:
     return (BACKENDS.index(backend) + 1 if backend else 0, load)
 
 
-def _table(upstream: str, records: Sequence[dict[str, Any]]) -> str:
-    """One upstream's runs as a Markdown table, under its title."""
+def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
+    """One upstream's runs of one workload as a Markdown table, under its title."""
     groups: dict[tuple[str | None, str, int], list[dict[str, Any]]] = {}
     alone: dict[tuple[int, int], dict[str, Any]] = {}
     for record in records:
@@ -282,7 +285,7 @@ def _table(upstream: str, records: Sequence[dict[str, Any]]) -> str:
         if backend is None:
             alone[(record["pass"], load)] = record
     lines = [
-        f"**{TITLES[upstream]}**",
+        f"**{TITLES[upstream]}: `{name}`**",
         "",
         "| Target | Load | Runs | p50, ms | p99, ms | First token p50, ms "
         "| Added p50, ms | Added first token, ms | Requests | Not 200 | Kept the load "
@@ -314,17 +317,26 @@ def _table(upstream: str, records: Sequence[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _place(group: tuple[str, str]) -> tuple[int, int, str]:
+    """Each upstream's tables in turn, each workload's in the order the runner sends them."""
+    upstream, workload = group
+    known = workload in ORDER
+    return (UPSTREAMS.index(upstream), ORDER.index(workload) if known else len(ORDER), workload)
+
+
 def table(paths: Sequence[Path]) -> str:
-    """These runs as Markdown tables, one for each upstream. Each row is a target at a load: its
-    latency's p50 and p99 and its first token's p50 over the passes, as a median and a range;
-    what the backend added over its upstream alone; the errors; the runs that kept their load;
-    and those whose every answer was whole."""
-    by_upstream: dict[str, list[dict[str, Any]]] = {}
+    """These runs as Markdown tables, one for each upstream and workload. Each row is a target at
+    a load: its latency's p50 and p99 and its first token's p50 over the passes, as a median and a
+    range; what the backend added over its upstream alone; the errors; the runs that kept their
+    load; and those whose every answer was whole."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for path in paths:
         record = json.loads(path.read_text(encoding="utf-8"))
-        by_upstream.setdefault(record["upstream"]["name"], []).append(record)
+        group = (record["upstream"]["name"], record["workload"]["name"])
+        groups.setdefault(group, []).append(record)
     return "\n\n".join(
-        _table(upstream, by_upstream[upstream]) for upstream in UPSTREAMS if upstream in by_upstream
+        _table(upstream, workload, groups[(upstream, workload)])
+        for upstream, workload in sorted(groups, key=_place)
     )
 
 
@@ -341,6 +353,13 @@ def main(
         help=f"an upstream to run from; may be given more than once (default: {DEFAULT_UPSTREAMS})",
     )
     parser.add_argument(
+        "--workload",
+        action="append",
+        choices=list(WORKLOAD_NAMES),
+        help="a workload to send from the fakes; may be given more than once (default: every "
+        f"one: {', '.join(WORKLOAD_NAMES)}). Through llama.cpp, {LLAMA_20.name} alone",
+    )
+    parser.add_argument(
         "--backend",
         action="append",
         choices=BACKENDS,
@@ -350,7 +369,8 @@ def main(
         "--rate",
         action="append",
         type=int,
-        help=f"a rate, in requests a second; may be given more than once (default: {RATES})",
+        help="a rate, in requests a second, instead of each workload's own; may be given more "
+        "than once",
     )
     parser.add_argument(
         "--passes",
@@ -360,8 +380,8 @@ def main(
     )
     options = parser.parse_args(arguments)
     runner = runner or Runner(Compose(), machine=os.environ.get(MACHINE_SETTING) or None)
-    backends = list(options.backend or BACKENDS)
-    rates = sorted(options.rate or RATES)
+    backends = list(dict.fromkeys(options.backend or BACKENDS))
+    workloads = [WORKLOAD_NAMES[name] for name in dict.fromkeys(options.workload or WORKLOAD_NAMES)]
     paths = []
     try:
         for run_pass in range(1, options.passes + 1):
@@ -370,15 +390,21 @@ def main(
                 if upstream != IN_PROCESS:
                     # The upstream alone, which the backends' added time is worked out against.
                     targets.append(Target(None, upstream))
-                loads: list[Load] = (
-                    [LLAMA_20] if upstream == LLAMA_CPP else [STREAM_20.at(rate) for rate in rates]
-                )
                 # The order rotates, so no target always runs first.
                 turn = (run_pass - 1) % len(targets)
-                for target in targets[turn:] + targets[:turn]:
-                    for load in loads:
-                        paths.append(runner.run(target, load, run_pass))
-                        out(f"pass {run_pass}, {summary(paths[-1])}")
+                each: list[list[Load]] = (
+                    [[LLAMA_20]]
+                    if upstream == LLAMA_CPP
+                    else [
+                        [workload.at(rate) for rate in sorted(options.rate or workload.rates)]
+                        for workload in workloads
+                    ]
+                )
+                for loads in each:
+                    for target in targets[turn:] + targets[:turn]:
+                        for load in loads:
+                            paths.append(runner.run(target, load, run_pass))
+                            out(f"pass {run_pass}, {summary(paths[-1])}")
     finally:
         runner.restore()
         if paths:
