@@ -1,6 +1,6 @@
 # 0031. Stream behaviour: a probe of our own rides on every streamed run, and leaves are timed on the monotonic clock
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 ## Context
@@ -33,9 +33,10 @@ oha, the load generator, times each request's whole answer and its first byte, n
 
 A probe of our own, in Python in the evaluation tool, times each event of a sample of streams, during every streamed run the runner makes. Through the fake server, half its streams leave after three tokens. The fake server logs, on the monotonic clock, when it saw each one leave.
 
-**The probe,** a new module of the evaluation tool:
-- **What it sends:** 10 streams a second, each on a new HTTP/1.1 connection.
+**The probe** ([`probe.py`](../../bench/bench/probe.py)):
+- **What it sends:** 10 streams a second, each on a new HTTP/1.1 connection, with httpx2.
 - **How it stamps:** each read with `time.monotonic_ns()`, which reads `CLOCK_MONOTONIC` on Linux ([Python's `time`](https://docs.python.org/3/library/time.html), 3.15.3).
+- **When a stream counts from:** when its request's headers go, once its connection is open, as httpx2's `trace` extension reports. oha's connections are kept from one request to the next, so they have no set-up to count.
 - **How it reads:** the contract's events with the conformance suite's parser ([`sse.py`](../../bench/bench/sse.py)), and an upstream's chunks when the load goes straight to the fake server.
 - **Where it runs:** in the runner's container, on the helper cores.
 
@@ -95,6 +96,7 @@ A probe of our own, in Python in the evaluation tool, times each event of a samp
 - **At the lowest rates, oha's own numbers rest on fewer requests:** 25% fewer at `stream-long`'s 40 a second, 10% fewer at `stream-20`'s 100.
 - **Leaving streams cost each backend a new connection to the fake server:** an HTTP/1.1 answer cut short can't carry another. It's 5 a second, the same for every backend.
 - **The fake server gains its first dependency,** `golang.org/x/sys`, pinned in a `go.sum`.
+- **A streamed run's file grows by about 4 KB,** half of it the histogram: 10.1 KB for `stream-20` in a smoke run, against 3.4 to 6.8 kB before.
 - **The work it creates:**
   - the probe and its tests;
   - the runner's part;

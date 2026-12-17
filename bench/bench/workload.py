@@ -59,6 +59,12 @@ class Workload:
         return f"{self.name}-{self.rate}rps"
 
     @property
+    def streams(self) -> bool:
+        """Whether it asks for streams: a backend's stream, or an upstream's request with
+        `stream` set."""
+        return self.path.endswith("/stream") or self.body.get("stream") is True
+
+    @property
     def environment(self) -> dict[str, str]:
         """The fakes' settings this workload needs."""
         return self.settings.environment()

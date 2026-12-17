@@ -14,12 +14,14 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from bench import oha, repository
+from bench import probe as stream_probe
 from bench.backends import (
     BACKENDS,
     FAKE_SERVER,
@@ -31,7 +33,8 @@ from bench.backends import (
 )
 from bench.ceiling import Ceiling, ceiling, next_rate, served
 from bench.compose import PROJECT_DIR, Compose
-from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance, probe
+from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance
+from bench.pace import probe as timer_probe
 from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 
 # Where the runner's service mounts the repository's `runs/`.
@@ -40,8 +43,9 @@ RUNS_DIR = Path("/runs")
 # the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029),
 # the workload in the name, where the rate came from, whether a container stopped, how the load
 # generator's connections take their ports, and how long the machine slept (spec/decisions/0028);
-# 6 adds Go's memory limit (spec/decisions/0030).
-SCHEMA = 6
+# 6 adds Go's memory limit (spec/decisions/0030); 7 adds what the probe saw of the streams
+# (spec/decisions/0031).
+SCHEMA = 7
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.
@@ -139,7 +143,9 @@ class Runner:
     load: Callable[[Sequence[str], int], str] = _load
     size: Callable[[str, Load], int] = _size
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
-    probe: Callable[[], list[float]] = probe
+    probe: Callable[[], list[float]] = timer_probe
+    # The probe that times each event of a sample of streams, beside oha's (spec/decisions/0031).
+    streams: Callable[..., list[stream_probe.Stream]] = stream_probe.sample
     repository: Callable[[], dict[str, Any]] = lambda: repository.describe(PROJECT_DIR)
     # The cores this process, and so the load generator it starts, may run on.
     cores: Callable[[], list[int]] = lambda: sorted(os.sched_getaffinity(0))
@@ -191,8 +197,27 @@ class Runner:
         # size says whether every other one was whole. A real model's answers vary.
         answer_bytes = self.size(to, sent) if isinstance(sent, Workload) else None
         warmup = self._try(sent, to, warmup=True)
-        command = oha.command(sent, to)
-        measured = self._try(sent, to)
+        # In a streamed run, the probe sends some of the rate, and oha the rest, together. Through
+        # the fake server, some of the probe's streams leave (spec/decisions/0031).
+        probed = _probed(sent)
+        leaving = probed is not None and target.upstream == FAKE_SERVER
+        oha_load = probed.at(probed.rate - stream_probe.RATE) if probed else sent
+        command = oha.command(oha_load, to)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            sampling = (
+                pool.submit(
+                    self.streams,
+                    to,
+                    probed.body,
+                    upstream=target.backend is None,
+                    seconds=probed.duration_s,
+                    leave=leaving,
+                )
+                if probed
+                else None
+            )
+            measured = self._try(oha_load, to)
+            sampled = sampling.result() if sampling else None
         wall_end, steady_end = self.clocks()
         # None while it ran to the end; otherwise its exit code, and whether its memory limit
         # killed it.
@@ -250,10 +275,25 @@ class Runner:
                 },
             },
             "warmup": {"requests": 0 if isinstance(warmup, LoadError) else warmup.requests},
-            "results": _results(measured).described(sent, answer_bytes),
+            # What oha sent: the rate, less the probe's share in a streamed run.
+            "results": _results(measured).described(oha_load, answer_bytes),
             "oha": _results(measured).raw,
+            "stream": None
+            if probed is None or sampled is None
+            else stream_probe.summary(
+                sampled,
+                first_token_ms=probed.settings.first_token_ms,
+                token_gap_ms=probed.settings.token_gap_ms,
+                seen=self._closes(started) if leaving else None,
+            ),
         }
         return save(record, self.runs_dir)
+
+    def _closes(self, started: datetime) -> dict[str, stream_probe.Close]:
+        """The fake server's lines for the probe's streams closed early: every line its container
+        wrote since the run started, which is all of them, since it was started for the run."""
+        since = f"{started:%Y-%m-%dT%H:%M:%SZ}"
+        return stream_probe.closes(self.compose.logs(FAKE_SERVER, since=since))
 
     def restore(self) -> None:
         """Every backend and the fake server running again, with the settings `.env` gives."""
@@ -270,6 +310,13 @@ class Runner:
             return oha.parse(self._send(load, to, warmup=warmup))
         except LoadError as error:
             return error
+
+
+def _probed(load: Load) -> Workload | None:
+    """The load the probe rides on: a streamed workload at a rate high enough to share."""
+    if isinstance(load, Workload) and load.streams and load.rate >= stream_probe.MIN_RATE:
+        return load
+    return None
 
 
 def _results(sending: oha.Results | LoadError) -> oha.Results:
@@ -313,8 +360,27 @@ def summary(path: Path) -> str:
         f"{results['requests']} requests of {results['requests_due']} due{kept}; "
         f"statuses {results['statuses']}, errors {results['errors']}; "
         f"latency p50 {latency['p50']} ms, p95 {latency['p95']}, p99 {latency['p99']}; "
-        f"first byte p50 {results['first_byte_ms']['p50']}; saved as runs/{path.name}"
+        f"first byte p50 {results['first_byte_ms']['p50']}{_probed_line(record.get('stream'))}; "
+        f"saved as runs/{path.name}"
     )
+
+
+def _probed_line(stream: dict[str, Any] | None) -> str:
+    """What the probe saw, for a run's line; nothing when it didn't ride on the run."""
+    if stream is None:
+        return ""
+    timed = stream["timed"]
+    line = (
+        f"; the probe's {timed['streams']} whole streams of {stream['streams']}: gaps p50 "
+        f"{timed['gap_ms']['p50']} ms, p99 {timed['gap_ms']['p99']}, joined {timed['joined']}"
+    )
+    leaves = stream["leaves"]
+    if leaves:
+        line += (
+            f"; {leaves['seen']} of {leaves['left']} leaves seen, after p50 "
+            f"{leaves['stop_ms']['p50']} ms, p99 {leaves['stop_ms']['p99']}"
+        )
+    return line
 
 
 def _spread(values: Sequence[float | None], *, signed: bool = False) -> str:
@@ -399,6 +465,10 @@ def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
             f"| {requests} | {requests - good} | {kept} of {len(runs)} | {whole} of {len(runs)} |"
         )
     # The runs of a search: at a rate, with a due time, not at rates asked for.
+    probed = {key: [run for run in runs if run.get("stream")] for key, runs in groups.items()}
+    if any(probed.values()):
+        lines += ["", "What the probe saw of each target's streams:", ""]
+        lines += _streams(upstream, probed)
     searched = [
         record
         for record in records
@@ -408,6 +478,41 @@ def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
     if searched:
         lines += ["", "Each target's ceiling:", "", *_ceilings(searched)]
     return "\n".join(lines)
+
+
+def _streams(
+    upstream: str, groups: dict[tuple[str | None, str, int], list[dict[str, Any]]]
+) -> list[str]:
+    """The probe's numbers as a Markdown table: for each target and load, each over the passes
+    as a median and a range (spec/decisions/0031)."""
+    lines = [
+        "| Target | Load | Runs | Gap p50, ms | Gap p99, ms | Gap p99.9, ms | Late p50, ms "
+        "| Late p99, ms | Joined, % | Leave seen p50, ms | Leave seen p99, ms | Not stopped "
+        "| Most tokens past the client's last |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (backend, shown, _), runs in sorted(groups.items(), key=lambda group: _order(group[0])):
+        if not runs:
+            continue
+        timed = [run["stream"]["timed"] for run in runs]
+        leaves = [run["stream"]["leaves"] for run in runs if run["stream"]["leaves"]]
+        joined = [None if t["joined"] is None else t["joined"] * 100 for t in timed]
+        after = [leave["tokens_after"]["max"] for leave in leaves]
+        known = [value for value in after if value is not None]
+        lines.append(
+            f"| `{backend or upstream + ' alone'}` | {shown} | {len(runs)} "
+            f"| {_spread([t['gap_ms']['p50'] for t in timed])} "
+            f"| {_spread([t['gap_ms']['p99'] for t in timed])} "
+            f"| {_spread([t['gap_ms']['p99.9'] for t in timed])} "
+            f"| {_spread([t['lateness_ms']['p50'] for t in timed])} "
+            f"| {_spread([t['lateness_ms']['p99'] for t in timed])} "
+            f"| {_spread(joined)} "
+            f"| {_spread([leave['stop_ms']['p50'] for leave in leaves]) if leaves else 'n/a'} "
+            f"| {_spread([leave['stop_ms']['p99'] for leave in leaves]) if leaves else 'n/a'} "
+            f"| {sum(leave['not_stopped'] for leave in leaves) if leaves else 'n/a'} "
+            f"| {max(known) if known else 'n/a'} |"
+        )
+    return lines
 
 
 def _ceilings(records: Sequence[dict[str, Any]]) -> list[str]:

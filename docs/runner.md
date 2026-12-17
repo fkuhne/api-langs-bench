@@ -28,8 +28,9 @@ A run is one workload sent to one target at one rate, once. The target is a back
 4. measures how late the machine's timers wake, with the conformance suite's probe ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md));
 5. asks for one answer, and keeps its size in bytes, to tell a whole answer from a cut one;
 6. sends the workload for 5 s, as a warm-up that isn't counted;
-7. sends it for 30 s, and keeps what the load generator measured;
-8. asks Docker whether the backend and the upstream are still running, and if not, whether their memory limit killed them; works out from two clocks whether the machine slept during the run; reads the load generator's cores and ports from its own process; and writes the run's file.
+7. sends it for 30 s, and keeps what the load generator measured. In a streamed run, the [probe](#stream-behaviour) sends 10 of each second's requests beside it, and times each of their events;
+8. through the fake server, reads the fake server's log, for when it saw each of the probe's leaving streams leave;
+9. asks Docker whether the backend and the upstream are still running, and if not, whether their memory limit killed them; works out from two clocks whether the machine slept during the run; reads the load generator's cores and ports from its own process; and writes the run's file.
 
 **The passes.** A pass runs one upstream after the other, and in each, one workload after the other. Each target in turn gets the workload's rates, lowest first, then the rates its [ceiling's search](#the-ceiling) chooses. The targets' order rotates from one pass to the next, so none always runs first. At the end, the runner prints a Markdown table for each upstream and workload: each number's median over the passes, and its range.
 
@@ -86,7 +87,44 @@ A search's run is made like any other: a fresh container, 5 s of warm-up, 30 s m
 
 ## Stream behaviour
 
-Plan step 3.3 measures how a backend streams: the jitter it adds between tokens, whether it passes each token on at once or buffers them, and how fast a client's leaving stops the upstream (R9, [0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)). oha times each answer whole, never each event, so a probe of the evaluation tool's own does, beside oha's load.
+Plan step 3.3 measures how a backend streams: the jitter it adds between tokens, whether it passes each token on at once or buffers them, and how fast a client's leaving stops the upstream (R9, [0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)). oha times each answer whole, never each event, so a probe of the evaluation tool's own does, beside oha's load ([`probe.py`](../bench/bench/probe.py)).
+
+**When it runs:**
+- **In every run of `stream-20` and `stream-long`,** from either fake, at every rate, the search's among them, when the rate is 20 a second or more.
+- **It shares the rate.** It sends 10 streams a second, and oha the rest: at 100 a second, oha sends 90. So the backend gets the rate.
+- **When:** for oha's 30 s, from the runner's container, on the helper cores. That's 300 streams a run.
+- **Not through llama.cpp,** whose runs send one request at a time.
+
+**How it sends:**
+- **A new connection for each stream,** with httpx2, so a stream that leaves closes its connection at once.
+- **Each read is stamped** with the monotonic clock, `CLOCK_MONOTONIC`.
+- **A stream counts from when its request's headers go,** once its connection is open, as httpx2's `trace` extension reports. Its lateness then leaves out the connection's set-up, which oha's connections, kept from one request to the next, don't have.
+- **It reads the contract's events** with the conformance suite's strict parser ([`sse.py`](../bench/bench/sse.py)), or, to the fake server alone, its chunks.
+
+**Leaving clients:**
+- **Where:** through the fake server, and to it alone, every other stream leaves after its third token: 150 a run.
+- **The label:** each carries a `fake_label`, which a backend passes on like any parameter.
+- **After the run,** the runner reads the fake server's log. Its line for each stream closed early has the label, and when it saw the client leave, on the same monotonic clock ([fake server](fake-server.md#how-its-built)).
+
+**What it records,** under `stream` in the run's file, from the streams that came whole and weren't to leave. A percentile is nearest-rank, as the conformance suite's:
+
+| Field | What |
+|---|---|
+| `rate_per_s`, `leave_after` | 10, and 3 through the fake server or null |
+| `streams`, `failed` | Streams sent, and those that didn't come whole or leave as asked: a failure, an `error` event, a cut |
+| `timed.streams`, `timed.gaps` | The whole streams timed, and their gaps: 19 a stream of 20 tokens |
+| `timed.gap_ms` | The time between one token and the next, one per token after the first, pooled over the streams: vLLM's inter-token latency. p50, p90, p99, p99.9 and the maximum |
+| `timed.lateness_ms` | Each token's arrival after its request went, less its due time, as in the conformance suite's pace rule. The minimum too: a token early by the timetable is below 0 |
+| `timed.end_ms` | When each stream's `done` came, after its request went, to compare with oha's latency |
+| `timed.joined` | The share of tokens that came in the same read as the one before: a backend that buffers, or one that fell behind and caught up |
+| `timed.gap_histogram` | Every gap, counted in bins of 0.1 ms: bin 100 holds the gaps from 10.0 ms to just under 10.1 |
+| `leaves.left`, `leaves.seen`, `leaves.not_stopped` | Through the fake server: the streams that left, those whose leave its log shows, and those it never saw, which its backend read to the end |
+| `leaves.stop_ms` | How long after the client closed its connection the fake server saw it leave |
+| `leaves.tokens_after.max` | The most tokens the fake server had sent past the client's last token, when it saw the client leave. It counts those still on their way when the client left |
+
+**What a backend adds** is read beside the same run of the upstream alone, as for latency ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)): the upstream alone's row holds the fake server's own lateness, and the probe's. Its percentiles aren't subtracted.
+
+**What it adds to a run's file:** about 4 KB, of which the histogram is 2 KB. A file of `stream-20` was 10.1 KB in a smoke run, against 3.4 to 6.8 kB before.
 
 ### A sketch, on 2026-12-17
 
@@ -129,7 +167,7 @@ Before the probe was built, a sketch of it picked how. It's not a set of runs: n
 
 | Field | What |
 |---|---|
-| `schema` | 6. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
+| `schema` | 7. Runs made before 2026-12-17's probe are 6: without `stream`, and oha sent the whole rate. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
 | `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default; and `go_memory_limit`, Go's soft memory limit from the container's settings, such as `460MiB`, null for any other backend. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
@@ -140,10 +178,11 @@ Before the probe was built, a sketch of it picked how. It's not a set of runs: n
 | `load_generator` | oha's version, its whole command, the cores it could run on, and how its connections take their ports: `tcp_tw_reuse` and `local_ports`, from the runner's own process |
 | `repository` | The commit, and `dirty`: whether a tracked file differed from it |
 | `machine` | Your description of the host, from `BENCH_MACHINE` in `.env`; Docker's version, OS, kernel, architecture, CPUs and memory; Compose's version; and the timer probe's median and p99 |
-| `results` | The requests sent and due, the rate reached, whether the load was kept (99% of the requests due were sent), the counts by status and by error, the bytes of every answer together, one whole answer's bytes, whether every answer was whole, the latency's p50, p95 and p99, and the time to the first byte |
+| `results` | oha's own share: in a streamed run, the rate less the probe's 10 a second. The requests sent and due, the rate reached, whether the load was kept (99% of the requests due were sent), the counts by status and by error, the bytes of every answer together, one whole answer's bytes, whether every answer was whole, the latency's p50, p95 and p99, and the time to the first byte |
 | `oha` | oha's whole output |
+| `stream` | What the probe saw, in a streamed run at 20 requests a second or more; null otherwise. [Stream behaviour](#stream-behaviour) says what each field means |
 
-**What the file doesn't hold yet:** each event's time, plan step 3.3's, and the backend's memory and CPU use, plan step 3.4's. Timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+**What the file doesn't hold yet:** the backend's memory and CPU use, plan step 3.4's. Nor each event's time: the probe keeps what it saw summed up. Timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
 
 ## Reading a table of runs
 
@@ -187,7 +226,18 @@ How to read a row:
 - **A row can keep its load and still be past its ceiling.** The load generator has connections to spare, a second of requests beyond the answers due open. So a backend just past its ceiling gets every request, and they queue inside it instead. Its p50 then runs far past the upstream's, and its "Added" time measures that queue, not what each request costs. One example is Python at 200 a second through the fake server, +1,086.9 ms on 2026-11-16 ([below](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx)). So a rate is served only when its median ends close to its due time too ([the ceiling](#the-ceiling)).
 - **The first token's time isn't corrected for waiting:** oha counts it from when a request was sent, not from when it was due ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)). Read it only in rows that kept their load.
 - **A wide range in brackets** says the passes disagreed: something disturbed one of them, on the machine or in the backend.
-- **The difference of two medians isn't the median of each request's difference.** It describes the typical request, and says nothing of the tail. Each event's own time is plan step 3.3's.
+- **The difference of two medians isn't the median of each request's difference.** It describes the typical request, and says nothing of the tail. Each event's own time is the probe's: see its table, below.
+
+In a streamed workload, a third table gives what [the probe](#stream-behaviour) saw of each target's streams, at the same rates. Each number is the median over the passes, with their range:
+
+| Column | What it says |
+|---|---|
+| Gap p50, p99, p99.9, ms | The time between one token and the next, due every 10 ms: the jitter, with the upstream alone's row as what the backend's is read against |
+| Late p50, p99, ms | How late each token came, against the fakes' timetable, from when its request went |
+| Joined, % | The share of tokens that came in the same read as the one before: a backend that buffers |
+| Leave seen p50, p99, ms | Through the fake server: how long after a client left the fake server saw it |
+| Not stopped | Leaves the fake server never saw, over all the passes: their backend read the answer to its end |
+| Most tokens past the client's last | The most tokens the fake server had sent past the client's last token when it saw the client leave, over all the passes |
 
 ## The load generator, measured alone
 
