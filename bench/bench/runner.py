@@ -11,6 +11,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -37,8 +38,8 @@ from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 RUNS_DIR = Path("/runs")
 # The version of a run's file. It changes when a field's meaning does. 3 names the upstream; 4 adds
 # the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029),
-# the workload in the name, where the rate came from, whether a container stopped, and how the
-# load generator's connections take their ports (spec/decisions/0028).
+# the workload in the name, where the rate came from, whether a container stopped, how the load
+# generator's connections take their ports, and how long the machine slept (spec/decisions/0028).
 SCHEMA = 5
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
@@ -46,6 +47,11 @@ PASSES = 3
 MACHINE_SETTING = "BENCH_MACHINE"
 # How long oha may take beyond the time it sends for, in seconds, before the run is given up.
 GRACE_S = 2 * oha.REQUEST_TIMEOUT_S
+# How far the wall clock may run ahead of the monotonic clock during a run, in seconds, before
+# the machine is taken to have slept: a sleep pauses Docker's VM, and a run it spans measures the
+# pause. Such a run is made again, at most this many times in all, and left out of the tables.
+ASLEEP_S = 1
+TRIES = 3
 
 # Every upstream a run can have, and those run unless `--upstream` says: llama.cpp needs its
 # model, so it's run only when asked (spec/decisions/0026).
@@ -82,13 +88,21 @@ class Target:
         return url(self.backend, path) if self.backend else upstream_url(self.upstream, path)
 
 
+class LoadError(RuntimeError):
+    """The load generator ended in error, before it printed any results."""
+
+    def __init__(self, command: Sequence[str], errors: str) -> None:
+        super().__init__(f"`{' '.join(command)}` failed: {errors}")
+        self.errors = errors.strip()
+
+
 def _load(command: Sequence[str], timeout_s: int) -> str:
     # The command is always one of oha's own, built by `bench.oha`.
     result = subprocess.run(  # noqa: S603
         command, capture_output=True, text=True, check=False, timeout=timeout_s
     )
     if result.returncode != 0:
-        raise RuntimeError(f"`{' '.join(command)}` failed: {result.stderr}")
+        raise LoadError(command, result.stderr)
     return result.stdout
 
 
@@ -130,6 +144,8 @@ class Runner:
     cores: Callable[[], list[int]] = lambda: sorted(os.sched_getaffinity(0))
     # How the load generator's connections take their ports.
     network: Callable[[], dict[str, Any]] = _network
+    # The wall clock and the monotonic clock, in seconds. A sleep stops only the second.
+    clocks: Callable[[], tuple[float, float]] = lambda: (time.time(), time.monotonic())
 
     def run(
         self, target: Target, workload: Load, run_pass: int = 1, rate_from: str = FROM_WORKLOAD
@@ -167,14 +183,16 @@ class Runner:
             else self.compose.limits(target.upstream),
         }
         timers = Tolerance.of(self.probe())
+        wall, steady = self.clocks()
         started = self.now()
         to = target.url(sent.path)
         # Both fakes answer the same request with the same bytes every time, so one answer's
         # size says whether every other one was whole. A real model's answers vary.
         answer_bytes = self.size(to, sent) if isinstance(sent, Workload) else None
-        warmup = oha.parse(self._send(sent, to, warmup=True))
+        warmup = self._try(sent, to, warmup=True)
         command = oha.command(sent, to)
-        measured = oha.parse(self._send(sent, to))
+        measured = self._try(sent, to)
+        wall_end, steady_end = self.clocks()
         # None while it ran to the end; otherwise its exit code, and whether its memory limit
         # killed it.
         if backend:
@@ -182,6 +200,13 @@ class Runner:
         upstream["stopped"] = (
             None if target.upstream == IN_PROCESS else self.compose.stopped(target.upstream)
         )
+        # oha may end in error when its target stops: its name no longer resolves. Otherwise
+        # an error is the runner's own, and ends it.
+        for sending in (warmup, measured):
+            if isinstance(sending, LoadError) and not (
+                (backend and backend["stopped"]) or upstream["stopped"]
+            ):
+                raise sending
         docker = self.compose.docker_info()
         record = {
             "schema": SCHEMA,
@@ -189,6 +214,8 @@ class Runner:
             "started_at": f"{started:%Y-%m-%dT%H:%M:%SZ}",
             "pass": run_pass,
             "rate_from": rate_from,
+            # How long the machine slept during the run, as far as the clocks tell.
+            "asleep_s": round(max(0.0, (wall_end - wall) - (steady_end - steady)), 1),
             "target": target.name,
             # None when the load goes straight to the upstream.
             "backend": backend,
@@ -221,9 +248,9 @@ class Runner:
                     "p99_late_ms": round(timers.p99_ms, 3),
                 },
             },
-            "warmup": {"requests": warmup.requests},
-            "results": measured.described(sent, answer_bytes),
-            "oha": measured.raw,
+            "warmup": {"requests": 0 if isinstance(warmup, LoadError) else warmup.requests},
+            "results": _results(measured).described(sent, answer_bytes),
+            "oha": _results(measured).raw,
         }
         return save(record, self.runs_dir)
 
@@ -235,6 +262,17 @@ class Runner:
     def _send(self, load: Load, to: str, *, warmup: bool = False) -> str:
         limit = oha.time_limit_s(load, warmup=warmup) + GRACE_S
         return self.load(oha.command(load, to, warmup=warmup), limit)
+
+    def _try(self, load: Load, to: str, *, warmup: bool = False) -> oha.Results | LoadError:
+        """What oha measured, or how it failed."""
+        try:
+            return oha.parse(self._send(load, to, warmup=warmup))
+        except LoadError as error:
+            return error
+
+
+def _results(sending: oha.Results | LoadError) -> oha.Results:
+    return oha.failed(sending.errors) if isinstance(sending, LoadError) else sending
 
 
 def save(record: dict[str, Any], runs_dir: Path) -> Path:
@@ -265,6 +303,10 @@ def summary(path: Path) -> str:
             stopped = container["stopped"]
             memory = ", out of memory" if stopped["out_of_memory"] else ""
             kept += f", THE {role} STOPPED (exit {stopped['exit_code']}{memory})"
+    if "failed" in record["oha"]:
+        kept += f", OHA FAILED ({record['oha']['failed']})"
+    if not _awake(record):
+        kept += f", THE MACHINE SLEPT FOR {record['asleep_s']} s"
     return (
         f"{record['target']}, {record['workload']['name']} at {_load_of(record['workload'])}: "
         f"{results['requests']} requests of {results['requests_due']} due{kept}; "
@@ -294,6 +336,11 @@ def _added(run: dict[str, Any], alone: dict[str, Any] | None, time: str) -> floa
         return None
     ours, theirs = run["results"][time]["p50"], alone["results"][time]["p50"]
     return None if ours is None or theirs is None else ours - theirs
+
+
+def _awake(record: dict[str, Any]) -> bool:
+    """Whether the machine stayed awake through the run. Runs before schema 5 don't say."""
+    return bool(record.get("asleep_s", 0) < ASLEEP_S)
 
 
 def _sound(results: dict[str, Any]) -> bool:
@@ -430,6 +477,8 @@ def table(paths: Sequence[Path]) -> str:
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for path in paths:
         record = json.loads(path.read_text(encoding="utf-8"))
+        if not _awake(record):
+            continue
         group = (record["upstream"]["name"], record["workload"]["name"])
         groups.setdefault(group, []).append(record)
     return "\n\n".join(
@@ -453,9 +502,12 @@ def measure(
     tried: dict[int, bool] = {}
 
     def once(rate: int, rate_from: str) -> None:
-        paths.append(runner.run(target, workload.at(rate), run_pass, rate_from))
-        out(f"pass {run_pass}, {summary(paths[-1])}")
-        record = json.loads(paths[-1].read_text(encoding="utf-8"))
+        for _ in range(TRIES):
+            paths.append(runner.run(target, workload.at(rate), run_pass, rate_from))
+            out(f"pass {run_pass}, {summary(paths[-1])}")
+            record = json.loads(paths[-1].read_text(encoding="utf-8"))
+            if _awake(record):
+                break
         tried[rate] = served(record["results"], workload.due_ms)
 
     for each in sorted(rates or workload.rates):

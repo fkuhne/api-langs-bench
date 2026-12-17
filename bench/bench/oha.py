@@ -136,6 +136,19 @@ def parse(output: str) -> Results:
     )
 
 
+def failed(message: str) -> Results:
+    """No results: oha ended with `message` before it printed any, as when its target stopped
+    and its name no longer resolves."""
+    return Results(
+        statuses={},
+        errors={},
+        latency_ms={"min": None, "mean": None, **dict.fromkeys(_PERCENTILES), "max": None},
+        first_byte_ms=dict.fromkeys(_PERCENTILES),
+        size=0,
+        raw={"failed": message},
+    )
+
+
 def _percentiles(seconds: dict[str, float | None]) -> dict[str, float | None]:
     return {name: _ms(seconds.get(name)) for name in _PERCENTILES}
 

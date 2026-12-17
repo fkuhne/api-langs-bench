@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,8 +14,20 @@ from typing import Any
 import pytest
 
 from bench import oha
+from bench.ceiling import served
 from bench.compose import Compose
-from bench.runner import Runner, Target, _load, _network, _size, main, save, summary, table
+from bench.runner import (
+    LoadError,
+    Runner,
+    Target,
+    _load,
+    _network,
+    _size,
+    main,
+    save,
+    summary,
+    table,
+)
 from bench.workload import LLAMA_20, STREAM_20
 from tests.test_oha import OUTPUT
 
@@ -146,6 +158,7 @@ def runner(docker: Docker, load: Oha, tmp_path: Path) -> Runner:
         repository=lambda: {"commit": "0ed94a9", "dirty": False},
         cores=lambda: [0, 1],
         network=lambda: NETWORK,
+        clocks=lambda: (1000.0, 50.0),
     )
 
 
@@ -269,6 +282,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
         "rate_from": "workload",
+        "asleep_s": 0.0,
         "target": "go-gin-fake",
         "backend": {
             "service": "go-gin",
@@ -340,6 +354,89 @@ def test_a_backend_killed_during_the_load_is_recorded_and_the_run_saved(
     inspected = [call[3] for call, _ in docker.calls if call[1] == "inspect"]
     assert inspected == ["{{json .HostConfig}}"] * 2 + ["{{json .State}}"] * 2
     assert ", THE BACKEND STOPPED (exit 137, out of memory);" in summary(path)
+
+
+def unresolved(command: Sequence[str], timeout_s: int) -> str:
+    """oha whose target's name no longer resolves, as when its container has stopped."""
+    if "--version" in command:
+        return "oha 1.16.0\n"
+    raise LoadError(command, "Error: DNS error: no records found for go-gin.\n")
+
+
+def test_a_load_that_fails_once_its_backend_stopped_is_saved_as_not_served(
+    runner: Runner, docker: Docker
+) -> None:
+    docker.killed = ("go-gin",)
+
+    path = Runner(**{**vars(runner), "load": unresolved}).run(GIN_VIA_SERVER, STREAM_20.at(8000))
+
+    record = json.loads(path.read_text())
+    assert record["oha"] == {"failed": "Error: DNS error: no records found for go-gin."}
+    assert record["warmup"] == {"requests": 0}
+    assert record["results"]["requests"] == 0
+    assert not served(record["results"], STREAM_20.due_ms)
+    assert summary(path).endswith(
+        "THE BACKEND STOPPED (exit 137, out of memory), "
+        "OHA FAILED (Error: DNS error: no records found for go-gin.); statuses {}, errors {}; "
+        "latency p50 None ms, p95 None, p99 None; first byte p50 None; "
+        "saved as runs/20261109T213005Z-go-gin-fake-server-stream-20-8000rps.json"
+    )
+
+
+def test_a_load_that_fails_with_everything_running_ends_the_runner(
+    runner: Runner, tmp_path: Path
+) -> None:
+    with pytest.raises(LoadError, match="no records found"):
+        Runner(**{**vars(runner), "load": unresolved}).run(GIN, STREAM_20)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def asleep_once(runner: Runner) -> Runner:
+    """The runner on clocks that part by 65 s during its first run, as when the machine sleeps,
+    and stay together after."""
+    readings = iter([(1000.0, 50.0), (1100.0, 85.0)])
+    return Runner(**{**vars(runner), "clocks": lambda: next(readings, (2000.0, 950.0))})
+
+
+def test_a_run_the_machine_slept_through_says_so(runner: Runner) -> None:
+    path = asleep_once(runner).run(GIN, STREAM_20)
+
+    assert json.loads(path.read_text())["asleep_s"] == 65.0
+    assert ", THE MACHINE SLEPT FOR 65.0 s;" in summary(path)
+
+
+def test_a_run_the_machine_slept_through_is_made_again_and_left_out_of_the_tables(
+    runner: Runner, tmp_path: Path
+) -> None:
+    lines: list[str] = []
+    arguments = ["--upstream", "fake", "--backend", "go-gin", "--workload", "stream-20"]
+
+    main([*arguments, "--rate", "100", "--passes", "1"], asleep_once(ticking(runner)), lines.append)
+
+    assert ran(lines) == 2 * ["pass 1, go-gin-fake, stream-20 at 100/s"]
+    assert "THE MACHINE SLEPT FOR 65.0 s" in lines[0]
+    assert len(list(tmp_path.iterdir())) == 2
+    assert lines[-1].splitlines()[4:] == [
+        "| `go-gin` | 100/s | 1 | 241.3 | 253.7 | 0.7 | n/a | n/a | 3000 | 10 | 1 of 1 | 0 of 1 |"
+    ]
+
+
+def test_a_run_is_made_at_most_three_times_while_the_machine_sleeps(
+    runner: Runner, tmp_path: Path
+) -> None:
+    asleep = Runner(**{**vars(ticking(runner)), "clocks": iter_clocks_always_apart()})
+    arguments = ["--upstream", "fake", "--backend", "go-gin", "--workload", "stream-20"]
+
+    main([*arguments, "--rate", "100", "--passes", "1"], asleep, lambda line: None)
+
+    assert len(list(tmp_path.iterdir())) == 3
+
+
+def iter_clocks_always_apart() -> Callable[[], tuple[float, float]]:
+    """Clocks that part by 65 s during every run."""
+    readings = iter((1000.0 * n + 100.0 * (n % 2), 50.0 * n) for n in range(100))
+    return lambda: next(readings)
 
 
 def test_the_summary_says_when_the_upstream_stopped(runner: Runner, docker: Docker) -> None:
@@ -768,8 +865,10 @@ def test_the_default_loader_returns_what_the_command_printed() -> None:
 def test_the_default_loader_fails_with_the_commands_errors() -> None:
     script = "import sys; sys.exit('no route to host')"
 
-    with pytest.raises(RuntimeError, match="no route to host"):
+    with pytest.raises(LoadError, match="no route to host") as failure:
         _load([sys.executable, "-c", script], 10)
+
+    assert failure.value.errors == "no route to host"
 
 
 def test_the_default_size_is_one_answers_body_in_bytes() -> None:

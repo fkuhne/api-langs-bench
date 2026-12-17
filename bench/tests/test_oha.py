@@ -151,3 +151,14 @@ def test_a_failed_request_or_another_status_isnt_a_whole_answer() -> None:
 
 def test_without_a_known_size_the_statuses_decide() -> None:
     assert all_good(30, 12_345).described(LLAMA_20)["complete"] is True
+
+
+def test_a_failed_load_gives_no_requests_no_times_and_its_error() -> None:
+    results = oha.failed("Error: DNS error: no records found")
+
+    assert results.raw == {"failed": "Error: DNS error: no records found"}
+    described = results.described(STREAM_20, 865)
+    kept = (described["requests"], described["rate_kept"], described["complete"])
+    assert kept == (0, False, False)
+    assert set(described["latency_ms"].values()) == {None}
+    assert set(described["first_byte_ms"].values()) == {None}
