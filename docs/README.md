@@ -66,13 +66,13 @@ New here? Read the contract's first three sections, then the runner's page.
 ### Measuring
 
 - **Load generator.** The program that plays many clients at once. Here it's [oha](https://github.com/hatoo/oha).
-- **Workload.** What's sent: which request, how fast, and for how long. The first one, `stream-20`, asks for a stream of 20 tokens.
+- **Workload.** What's sent: which request, how fast, and for how long. There are three: `stream-20` asks for a stream of 20 tokens, `whole-20` for the same answer whole, and `stream-long` for a stream of 250 tokens, so that many are open at once.
 - **Rate.** How many requests a second the load generator starts.
 - **Open-loop.** The load generator starts requests at the set rate whatever the backend does, as real users would. A **closed-loop** tool waits for one answer before it sends the next request, so a slow backend receives less load and looks better than it is. That flaw is called **coordinated omission**.
 - **Run.** One workload sent to one backend at one rate, once. Each run is saved in one file in [`runs/`](../runs/README.md), and never edited.
-- **Pass.** One round of runs: every backend at every rate. Several passes show how much a number moves from one run to the next.
+- **Pass.** One round of runs: every workload sent to every backend at every rate, and each ceiling searched. Several passes show how much a number moves from one run to the next.
 - **Kept the rate.** The load generator managed to send at least 99% of the requests it was due to send. When a backend falls behind, requests queue up, and a run that didn't keep its rate has numbers that need careful reading.
-- **Ceiling.** The highest rate a backend, or a helper, still keeps.
+- **Ceiling.** The highest rate a backend, or a helper, still serves: it keeps the rate, answers every request whole, and its median answer ends within 10 ms of its due time. The runner searches for it by halving the gap between a rate served and one not served ([how](runner.md#the-ceiling)).
 - **Limits.** The CPU, memory and open files each backend's container may use: the same for every backend, 1 CPU, 512 MiB and 65,536 files.
 
 ### Checking

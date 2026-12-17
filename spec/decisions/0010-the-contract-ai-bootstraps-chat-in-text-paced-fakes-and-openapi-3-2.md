@@ -97,6 +97,8 @@ The contract is ai-bootstrap's stateless chat, cut to text. Both fakes make a fi
 - [ ] Go's OpenAI SDK can pass free parameters through unchanged. Unchecked; step 2.2.
 - [ ] Go's `encoding/json` escapes `<`, `>` and `&` by default, and comparing parsed JSON absorbs it. From memory, unchecked.
 
+*Answered on 2026-12-15 by [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md): the workloads pace both fakes the same, the first token at 50 ms and one more every 10 ms, for 20 tokens, whole or streamed, and for 250 streamed.*
+
 ## Sources
 
 - ai-bootstrap at [`edc0565`](https://github.com/fkuhne/ai-bootstrap/tree/edc0565): [chat's router](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/modules/chat/router.py), [the LLM port](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/llm/llm_client.py), [the fake](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/llm/fake_llm_client.py), [the errors](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/core/errors.py), [health](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/health/router.py) and [the LLM settings](https://github.com/fkuhne/ai-bootstrap/blob/main/backend/app/llm/config.py). Read on 2026-11-06.

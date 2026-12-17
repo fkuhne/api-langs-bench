@@ -1,0 +1,266 @@
+{
+  "schema": 5,
+  "id": "20261217T181251Z-python-fastapi-fake-server-whole-20-1000rps",
+  "started_at": "2026-12-17T18:12:51Z",
+  "pass": 1,
+  "rate_from": "workload",
+  "asleep_s": 0.0,
+  "target": "python-fastapi-fake-server",
+  "backend": {
+    "service": "python-fastapi",
+    "image": "sha256:c9f785a0c886605f28c7c09977f5d358c46578e194ee96fd8834143e2b2411f4",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      }
+    },
+    "stopped": null
+  },
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:d9a85c0825c40c28c490b79f45414df9bd29ae622f9a5be1f3455e09c1270ca4",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "whole-20",
+    "method": "POST",
+    "path": "/api/chat",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 20
+      }
+    },
+    "rate_per_s": 1000,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 1240,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "1000",
+      "--latency-correction",
+      "-c",
+      "1240",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 20}}",
+      "http://python-fastapi:8000/api/chat"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "bd16310a810e67da06dfb3af341f143fa3511c25",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.056,
+      "p99_late_ms": 2.555
+    }
+  },
+  "warmup": {
+    "requests": 3087
+  },
+  "results": {
+    "requests": 10455,
+    "requests_due": 30000,
+    "rate_per_s": 348.5,
+    "rate_kept": false,
+    "statuses": {
+      "200": 10134
+    },
+    "errors": {
+      "timeout": 321
+    },
+    "size_bytes": 2452428,
+    "answer_bytes": 242,
+    "complete": false,
+    "latency_ms": {
+      "min": 322.41,
+      "mean": 13438.494,
+      "p50": 14552.714,
+      "p95": 21308.916,
+      "p99": 26094.82,
+      "max": 29966.113
+    },
+    "first_byte_ms": {
+      "p50": 1715.499,
+      "p95": 12504.474,
+      "p99": 26094.668
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 0.9692969870875179,
+      "total": 31.954052568,
+      "slowest": 29.966112906,
+      "fastest": 0.322409578,
+      "average": 13.43849364970183,
+      "requestsPerSec": 327.188546045957,
+      "totalData": 2452428,
+      "sizePerRequest": 242,
+      "sizePerSec": 76748.57499783782
+    },
+    "metrics": {
+      "success_rate": 0.9692969870875179,
+      "requests_per_sec": 327.188546045957,
+      "latency_ms": {
+        "min": 322.41,
+        "mean": 13438.494,
+        "p50": 14552.714,
+        "p95": 21308.916,
+        "p99": 26094.82,
+        "max": 29966.113
+      }
+    },
+    "responseTimeHistogram": {
+      "0.322409578": 1,
+      "12.179890909200001": 1761,
+      "15.144261242": 1601,
+      "18.1086315748": 2243,
+      "21.0730019076": 1557,
+      "24.0373722404": 672,
+      "27.0017425732": 87,
+      "29.966112906": 70,
+      "3.2867799108": 1002,
+      "6.251150243600001": 623,
+      "9.215520576400001": 517
+    },
+    "latencyPercentiles": {
+      "p10": 3.298307271,
+      "p25": 9.906503878,
+      "p50": 14.55271402,
+      "p75": 17.774625432,
+      "p90": 20.8217299,
+      "p95": 21.30891615,
+      "p99": 26.09482029,
+      "p99.9": 29.646062168,
+      "p99.99": 29.95696688
+    },
+    "firstByteHistogram": {
+      "0.322383161": 1,
+      "12.1798670594": 39,
+      "15.144238033999999": 94,
+      "18.108609008600002": 63,
+      "21.0729799832": 95,
+      "24.0373509578": 103,
+      "27.001721932400002": 87,
+      "29.966092907": 70,
+      "3.2867541356": 9514,
+      "6.2511251102": 38,
+      "9.2154960848": 30
+    },
+    "firstBytePercentiles": {
+      "p10": 1.142431071,
+      "p25": 1.392079464,
+      "p50": 1.715499173,
+      "p75": 2.243540651,
+      "p90": 2.568377107,
+      "p95": 12.504474167,
+      "p99": 26.094667705,
+      "p99.9": 29.64605621,
+      "p99.99": 29.956644045
+    },
+    "rps": {
+      "mean": 633.0715111291324,
+      "stddev": 604.5293402994182,
+      "max": 11110.000111099755,
+      "min": 3.0222861232908316,
+      "percentiles": {
+        "p10": 34.9708748565844,
+        "p25": 70.40734804879729,
+        "p50": 604.1092112659467,
+        "p75": 986.7647708201837,
+        "p90": 1287.0210257404906,
+        "p95": 1544.0201694324683,
+        "p99": 2145.3794961777307,
+        "p99.9": 4562.27274176923,
+        "p99.99": 11110.000111099755
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.0005062824972796511,
+        "fastest": 4.9584e-05,
+        "slowest": 0.013142498
+      },
+      "DNSLookup": {
+        "average": 2.0784764961915134e-05,
+        "fastest": 2.875e-06,
+        "slowest": 0.000638462
+      },
+      "firstByte": {
+        "average": 2.7662104914682137,
+        "fastest": 0.322383161,
+        "slowest": 29.966092907
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 10134
+    },
+    "errorDistribution": {
+      "timeout": 321
+    }
+  }
+}

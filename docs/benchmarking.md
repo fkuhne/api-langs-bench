@@ -91,6 +91,18 @@ As summarised by a search on 2026-11-05, from NVIDIA's documentation and the DEV
 
 *Sources:* k6's documentation, and search summaries of [a DEV post on coordinated omission](https://dev.to/speed_engineer/coordinated-omission-why-your-load-testing-tool-is-lying-about-your-p99-4p7k) and tool comparisons, 2026-11-05.
 
+## Finding a ceiling
+
+What was read on 2026-12-15:
+- **k6's [breakpoint-testing guide](https://grafana.com/docs/k6/latest/testing-guides/test-types/breakpoint-testing/)** raises the load slowly and continuously, with its `ramping-arrival-rate` executor, and stops the test on a threshold, with `abortOnFail`. It gives no threshold's value: what counts as failing varies by team, such as degraded response times, timeouts or errors.
+- **[wrk2's README](https://github.com/giltene/wrk2/blob/master/README.md)** counts a request's latency from when it should have been sent, as oha's `--latency-correction` does. It gives no rule for a ceiling.
+- **[oha 1.16.0's README](https://github.com/hatoo/oha/blob/v1.16.0/README.md):** `-q` sends at a fixed rate, and bursts are ignored when a rate is set. It has no ramp.
+- **Not read:** Gil Tene's QCon SF 2015 slides, on the throughput a system sustains within its latency requirements, refused the download (403). What they say is unchecked.
+
+- **A client that connects again and again to one address runs out of source ports.** A closed connection waits in TIME-WAIT on the side that closed it, "about 60 seconds" (`TCP_TIMEWAIT_LEN`, in the kernel's [`include/net/tcp.h`](https://raw.githubusercontent.com/torvalds/linux/master/include/net/tcp.h), read on 2026-12-15). The kernel's [ip-sysctl page](https://docs.kernel.org/networking/ip-sysctl.html) gives the ports a connection takes as 32,768 to 60,999 by default (`ip_local_port_range`), and `tcp_tw_reuse=1` lets a new connection reuse one in TIME-WAIT "when it is safe from protocol viewpoint", by default only on loopback; it warns against changing it "without advice/request of technical experts". Those two entries were read through a summary of the page, not word for word. Docker sets such `net.*` settings for one container's own network namespace ([Compose's `sysctls`](https://docs.docker.com/reference/compose-file/container-spec/), read through a summary on 2026-12-15). Our load generator ran out of ports past 4,375 requests a second, and now reuses them, in its own container only ([runner](runner.md#what-building-it-taught)).
+
+**For us:** fixed rates, each run in a fresh container, and a search that halves the gap between a rate served and one not served, to within 5%. A rate is served when the load is kept, every answer is a whole 200, and the median answer ends within 10 ms of its due time. A continuous ramp would need a second load generator, and a queue built at one rate would carry into the next ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md), [the runner](runner.md#the-ceiling)).
+
 ## The upstreams
 
 ### llama.cpp's server
@@ -174,6 +186,7 @@ What each documents for running in production, read on 2026-11-16:
 - **uvicorn 0.54.0:** `--workers` "defaults to the $WEB_CONCURRENCY environment variable if available, or 1", and the access log is on unless `--no-access-log` (`uvicorn --help`). Its [deployment page](https://github.com/encode/uvicorn/blob/master/docs/deployment/index.md) says nothing of containers or of the access log.
 - **Go, since 1.25,** sets `GOMAXPROCS` to the least of the logical CPUs, the affinity mask and the cgroup's CPU quota, rounded up, and "will never set GOMAXPROCS less than 2 unless the logical CPU count or CPU affinity mask count are below 2" ([Go's `runtime`](https://pkg.go.dev/runtime), [Go 1.25's notes](https://go.dev/doc/go1.25)).
 - **Gin:** `gin.Default()` attaches the Logger and Recovery middleware, and the Logger "will write the logs to gin.DefaultWriter even if you set with GIN_MODE=release" ([Gin's documentation](https://github.com/gin-gonic/gin/blob/master/docs/doc.md)).
+- **Go's memory limit:** [Go's GC guide](https://go.dev/doc/gc-guide) advises setting one, with `GOMEMLIMIT`, for "the deployment of a web service into containers with a fixed amount of available memory", leaving "5-10% of headroom"; the limit is soft. Go 1.25 made `GOMAXPROCS` follow the container's CPU limit, but no release note from 1.25 to 1.27 does the same for memory (read on 2026-12-15). Our Go backends don't set it: an open question below.
 - **For us:** one process per CPU of the limit, and no log line per request, in every backend ([0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md), [backends](backends.md#the-rule-they-all-follow)).
 
 ## Open questions
@@ -182,3 +195,6 @@ Questions the sources don't answer yet. Each moves into the notes, with its sour
 
 - What are Ollama Cloud's real limits on the free plan (plan step 4.2)?
 - Is Bifrost's benchmark harness published anywhere? If so, we could run its method.
+- Should the Go backends set `GOMEMLIMIT` a little under their 512 MiB, as Go's GC guide advises in containers? It changes their production set-up, so it's [0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md)'s rule to apply. `go-nethttp` was killed by its memory limit with about 2,540 streams open each way, on 2026-12-15 ([runner](runner.md#what-building-it-taught)). In the check of 2026-12-17, the Go servers were killed at their 512 MiB eight times, through the fake server, at 1,000 to 8,000 requests a second ([runner](runner.md#what-the-check-found)).
+- Why does Python stall for several seconds now and then, through the fake server, at rates it otherwise serves? At 40 `stream-long` requests a second on the idle Mac, one run in seven fell behind, with or without the fix to its upstream client ([runner](runner.md#what-the-check-found)). Plan step 3.4's samples of CPU and memory may show it.
+- Should a ceiling keep its 10 ms margin? Past some ceilings, the median rises a few milliseconds at a time, so the margin decides where they fall ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md#assumptions-to-verify)).

@@ -1,0 +1,257 @@
+{
+  "schema": 5,
+  "id": "20261217T142341Z-go-nethttp-fake-stream-20-500rps",
+  "started_at": "2026-12-17T14:23:41Z",
+  "pass": 1,
+  "rate_from": "workload",
+  "asleep_s": 0.0,
+  "target": "go-nethttp-fake",
+  "backend": {
+    "service": "go-nethttp",
+    "image": "sha256:3a44344f9ebae01a34b355ba9592d8707aeac7046dcccc728c1b5c024c89d338",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      }
+    },
+    "stopped": null
+  },
+  "upstream": {
+    "name": "fake",
+    "image": null,
+    "limits": null,
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-20",
+    "method": "POST",
+    "path": "/api/chat/stream",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 20
+      }
+    },
+    "rate_per_s": 500,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 620,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "500",
+      "--latency-correction",
+      "-c",
+      "620",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 20}}",
+      "http://go-nethttp:8000/api/chat/stream"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "0b35b97e61d5852da9acb8d3c4145bd3f4938404",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.059,
+      "p99_late_ms": 2.542
+    }
+  },
+  "warmup": {
+    "requests": 2500
+  },
+  "results": {
+    "requests": 15000,
+    "requests_due": 15000,
+    "rate_per_s": 500.0,
+    "rate_kept": true,
+    "statuses": {
+      "200": 15000
+    },
+    "errors": {},
+    "size_bytes": 12975000,
+    "answer_bytes": 865,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.05,
+      "mean": 241.18,
+      "p50": 240.858,
+      "p95": 243.008,
+      "p99": 249.225,
+      "max": 284.545
+    },
+    "first_byte_ms": {
+      "p50": 50.83,
+      "p95": 52.831,
+      "p99": 59.015
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.240593926,
+      "slowest": 0.284545182,
+      "fastest": 0.240050455,
+      "average": 0.24118045416673248,
+      "requestsPerSec": 496.0220039561931,
+      "totalData": 12975000,
+      "sizePerRequest": 865,
+      "sizePerSec": 429059.033422107
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 496.0220039561931,
+      "latency_ms": {
+        "min": 240.05,
+        "mean": 241.18,
+        "p50": 240.858,
+        "p95": 243.008,
+        "p99": 249.225,
+        "max": 284.545
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240050455": 1,
+      "0.2444999277": 14540,
+      "0.2489494004": 304,
+      "0.2533988731": 89,
+      "0.2578483458": 24,
+      "0.2622978185": 13,
+      "0.2667472912": 7,
+      "0.2711967639": 6,
+      "0.2756462366": 12,
+      "0.2800957093": 1,
+      "0.284545182": 3
+    },
+    "latencyPercentiles": {
+      "p10": 0.240223026,
+      "p25": 0.240497014,
+      "p50": 0.240858023,
+      "p75": 0.241219278,
+      "p90": 0.241740341,
+      "p95": 0.243007641,
+      "p99": 0.249224987,
+      "p99.9": 0.272533322,
+      "p99.99": 0.28220012
+    },
+    "firstByteHistogram": {
+      "0.050041739": 1,
+      "0.054396339700000004": 14555,
+      "0.0587509404": 288,
+      "0.0631055411": 86,
+      "0.0674601418": 26,
+      "0.0718147425": 18,
+      "0.0761693432": 8,
+      "0.0805239439": 3,
+      "0.0848785446": 9,
+      "0.08923314530000001": 2,
+      "0.093587746": 4
+    },
+    "firstBytePercentiles": {
+      "p10": 0.050181938,
+      "p25": 0.050415699,
+      "p50": 0.050829523,
+      "p75": 0.05121922,
+      "p90": 0.051643122,
+      "p95": 0.052830619,
+      "p99": 0.059014589,
+      "p99.9": 0.081584816,
+      "p99.99": 0.092320408
+    },
+    "rps": {
+      "mean": 759.3575003217117,
+      "stddev": 11201.765681670244,
+      "max": 651890.4824354122,
+      "min": 3.9884500548854596,
+      "percentiles": {
+        "p10": 429.9011743180703,
+        "p25": 463.3656191051061,
+        "p50": 505.2824245795824,
+        "p75": 530.4322226966872,
+        "p90": 562.2342740262704,
+        "p95": 603.2601627016729,
+        "p99": 1090.044586457082,
+        "p99.9": 52096.900234060406,
+        "p99.99": 651890.4824354122
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.00042490235645161254,
+        "fastest": 5.9013e-05,
+        "slowest": 0.012519307
+      },
+      "DNSLookup": {
+        "average": 2.3492880645161288e-05,
+        "fastest": 1.875e-06,
+        "slowest": 0.000241261
+      },
+      "firstByte": {
+        "average": 0.05112595593540008,
+        "fastest": 0.050041739,
+        "slowest": 0.093587746
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 15000
+    },
+    "errorDistribution": {}
+  }
+}

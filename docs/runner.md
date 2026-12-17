@@ -1,6 +1,6 @@
 # The runner
 
-The runner is what makes the benchmark's numbers. For each backend in turn, it starts the backend alone, has a load generator send it the same request at a fixed rate for 30 s, and saves what was measured in one file in [`runs/`](../runs/README.md). It does so with the backend answering from the fake inside it, then through the fake server. At the end it prints a table for each. The words used here, such as run, pass, upstream and p99, are explained in [the guide](README.md#the-words-used-here).
+The runner is what makes the benchmark's numbers. For each backend in turn, it starts the backend alone, has a load generator send it the same request at a fixed rate for 30 s, and saves what was measured in one file in [`runs/`](../runs/README.md). It sends three workloads, each at five rates, then searches for the highest rate the backend serves: its ceiling. It does so with the backend answering from the fake inside it, then through the fake server. At the end it prints a table for each upstream and workload. The words used here, such as run, pass, upstream, ceiling and p99, are explained in [the guide](README.md#the-words-used-here).
 
 One command does it all:
 
@@ -8,30 +8,32 @@ One command does it all:
 docker compose run --rm runner
 ```
 
-By default it runs every backend from both fakes, at five rates, three times over: 105 runs, in about 73 minutes: one pass took 1,458 s on the Mac ([below](#a-check-of-the-upstreams-runs-on-2026-11-13)). Options may follow the command:
+By default it runs every backend from both fakes, with every workload, three times over: about 580 runs, in about 7.5 hours. One pass took 2 h 30 min on the Mac ([below](#a-check-of-the-workloads-on-2026-12-17)). Options may follow the command:
 - `--upstream fake-server` runs from one upstream: `fake`, the fake inside each backend; `fake-server`; or `llama-cpp`. It may be given more than once. llama.cpp is run only when named, and must be started first, since it needs its model ([llama.cpp](llama-cpp.md));
+- `--workload stream-long` runs one workload: `stream-20`, `whole-20` or `stream-long` ([below](#what-a-run-is)). It may be given more than once;
 - `--backend go-gin` runs one backend; it may be given more than once;
-- `--rate 100` runs one rate, in requests a second; it may be given more than once;
+- `--rate 100` sends only that rate, in requests a second, in place of each workload's own, and searches no ceiling; it may be given more than once;
 - `--passes 1` runs everything once.
 
-Why it's built this way is in [0018](../spec/decisions/0018-the-first-runner-oha-as-the-load-generator-one-streamed-workload-and-runs-committed-as-json.md), [0020](../spec/decisions/0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md) and [0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md). The limits and the rates are provisional, and the other workloads and the resources arrive in Phase 3.
+Why it's built this way is in [0018](../spec/decisions/0018-the-first-runner-oha-as-the-load-generator-one-streamed-workload-and-runs-committed-as-json.md), [0020](../spec/decisions/0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md), [0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md), [0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md) and [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md). How streams behave and the resources a backend uses arrive later in Phase 3.
 
-To make numbers on a machine, see [Making the numbers](#making-the-numbers). The numbers made so far are [the upstreams' numbers](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx) and, before them, [the first numbers](#the-first-numbers-on-2026-11-10-on-a-core-i7-12850hx). This runner's check on the Mac is [here](#a-check-of-the-upstreams-runs-on-2026-11-13).
+To make numbers on a machine, see [Making the numbers](#making-the-numbers). The numbers made so far are [the upstreams' numbers](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx) and, before them, [the first numbers](#the-first-numbers-on-2026-11-10-on-a-core-i7-12850hx). This runner's check on the Mac is [here](#a-check-of-the-workloads-on-2026-12-17).
 
 ## What a run is
 
 A run is one workload sent to one target at one rate, once. The target is a backend answering from one upstream, or an upstream alone. For each run, the runner ([`runner.py`](../bench/bench/runner.py)):
 1. stops the other backends;
 2. starts the fake server, if the run goes through it, then the backend, each in a new container, with the workload's settings, and waits until they're ready;
-3. measures how late the machine's timers wake, with the conformance suite's probe ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md));
-4. asks for one answer, and keeps its size in bytes, to tell a whole answer from a cut one;
-5. sends the workload for 5 s, as a warm-up that isn't counted;
-6. sends it for 30 s, and keeps what the load generator measured;
-7. reads the backend's and the upstream's limits and cores back from Docker, and the load generator's cores from its own process, and writes the run's file.
+3. reads the backend's and the upstream's limits and cores back from Docker;
+4. measures how late the machine's timers wake, with the conformance suite's probe ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md));
+5. asks for one answer, and keeps its size in bytes, to tell a whole answer from a cut one;
+6. sends the workload for 5 s, as a warm-up that isn't counted;
+7. sends it for 30 s, and keeps what the load generator measured;
+8. asks Docker whether the backend and the upstream are still running, and if not, whether their memory limit killed them; works out from two clocks whether the machine slept during the run; reads the load generator's cores and ports from its own process; and writes the run's file.
 
-**The passes.** A pass runs every target at every rate, lowest first, one upstream after the other. The targets' order rotates from one pass to the next, so none always runs first. At the end, the runner prints a Markdown table for each upstream: each number's median over the passes, and its range.
+**The passes.** A pass runs one upstream after the other, and in each, one workload after the other. Each target in turn gets the workload's rates, lowest first, then the rates its [ceiling's search](#the-ceiling) chooses. The targets' order rotates from one pass to the next, so none always runs first. At the end, the runner prints a Markdown table for each upstream and workload: each number's median over the passes, and its range.
 
-**The upstream alone.** Through the fake server or llama.cpp, each pass also sends the same load straight to the upstream, with no backend: the request a backend's own client sends it. That run is what the backends are compared with. **The time a backend adds** is its median less the upstream's own, in the same pass and at the same rate ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)). The fake server's own lateness and the load generator's are in both runs, so they cancel out.
+**The upstream alone.** Through the fake server or llama.cpp, each pass also sends the same load straight to the upstream, with no backend: the request a backend's own client sends it. That run is what the backends are compared with. Its ceiling is searched too, to show how far the fake server is from its own (R4). **The time a backend adds** is its median less the upstream's own, in the same pass and at the same rate ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)). The fake server's own lateness and the load generator's are in both runs, so they cancel out.
 
 **The limits** ([0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md)):
 - **Every backend's container gets 1 CPU of time and 512 MiB,** from `BACKEND_CPUS` and `BACKEND_MEMORY` in `.env`. Under a 1-CPU limit, Go 1.27.3 sets `GOMAXPROCS` to 2, its minimum, against 4 without one (our run, 2026-11-10).
@@ -43,11 +45,16 @@ A run is one workload sent to one target at one rate, once. The target is a back
 
 At the end, every backend is left running with the settings `.env` gives. Like the conformance suite, the runner starts the backends through Docker's socket, which gives its container root on Docker's host.
 
-**The workload,** `stream-20` ([`workload.py`](../bench/bench/workload.py)):
-- `POST /api/chat/stream`, asking for 20 tokens;
-- the fake paced: the first token at 50 ms, then one every 10 ms. Each stream is due to end at 240 ms, so about 24 are open at once;
-- 100, 200, 500, 1,000 and 2,000 requests a second, provisional until plan step 3.2;
-- connections sized to the rate: four times the streams open at once, so 96 at 100 a second and 1,920 at 2,000. Why is [below](#what-the-ladder-rests-on).
+**The workloads** ([`workload.py`](../bench/bench/workload.py), [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md)), each sent from both fakes, paced the same: the first token at 50 ms, then one every 10 ms.
+
+| Name | Request | Due to end | Rates, requests a second | Answers open at once |
+|---|---|---|---|---|
+| `stream-20` | `POST /api/chat/stream`, 20 tokens | 240 ms | 100, 200, 500, 1,000, 2,000 | 24 to 480 |
+| `whole-20` | `POST /api/chat`, 20 tokens | 240 ms: the whole answer comes when its last token would have ([0010](../spec/decisions/0010-the-contract-ai-bootstraps-chat-in-text-paced-fakes-and-openapi-3-2.md)) | 100, 200, 500, 1,000, 2,000 | 24 to 480 |
+| `stream-long` | `POST /api/chat/stream`, 250 tokens | 2,540 ms | 40, 100, 200, 400, 1,000 | about 100 to 2,540 |
+
+- **`stream-long` keeps `stream-20`'s pace,** so the two differ only in length. It's how many streams are held open at once.
+- **The connections are sized to the rate:** the answers due open, plus one second of requests. Each connection then waits about a second between answers, whatever their length, under uvicorn's 5 s idle timeout. That's 124 connections at 100 a second of `stream-20`, 2,480 at 2,000, and 3,540 at 1,000 a second of `stream-long`. Why the idle timeout matters is [below](#what-the-ladder-rests-on).
 
 **For llama.cpp,** another workload, `llama-20`: the same stream of 20 tokens, sent 30 times, one at a time, each when the last has ended, after 3 that aren't counted. A real model's own time is nearly all of the answer's, and it serves 4 requests at once, so a fixed rate would measure its queue. Each request carries a seed, a temperature of 0 and reasoning off, so the model makes the same 20 tokens every time. Each goes on a new connection, since llama.cpp closes its connection after a stream ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)).
 
@@ -56,30 +63,52 @@ At the end, every backend is left running with the settings `.env` gives. Like t
 - **`-w`** waits for the requests still open after 30 s.
 - **`-t 30s`** counts a request with no answer after 30 s as an error.
 - **Open files:** the runner's container may open 65,536, one for each connection.
+- **Source ports:** the runner's container takes its connections' ports from 1,024 to 65,535, and may reuse one whose last connection is still in TIME-WAIT, set in Compose for its own network namespace only. Without them it ran out of ports past 4,375 requests a second ([below](#what-building-it-taught)).
+
+## The ceiling
+
+A target's ceiling is the highest rate it serves, by one rule ([`ceiling.py`](../bench/bench/ceiling.py), [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md)). A rate is **served** when:
+- the load generator sent 99% of the requests due;
+- every answer was a 200, and whole;
+- the median answer ended within 10 ms of its due time: by 250 ms for `stream-20` and `whole-20`, and by 2,550 ms for `stream-long`.
+
+It's measured against the fakes' timetable, not against a run of the upstream alone. The fake server's own lateness then costs every backend the same, and the search's rates need no run of the upstream alone.
+
+**The search,** in each pass, for each target and workload:
+1. the workload's rates run, lowest first;
+2. if every one was served, the rate doubles, to 8,000 a second at most. Served there too, the ceiling reads "8000 or more";
+3. otherwise, the gap between the highest rate served and the lowest not served is halved, with a run at its middle, until it's 5% of the lower rate or less;
+4. if the lowest rate isn't served, the ceiling reads "below" it, and nothing more is run.
+
+The ceiling is the highest rate served below the lowest not served. For example, a backend that serves up to 1,234 `stream-20` requests a second is served at 100 to 1,000 and not at 2,000. It's then sent 1,500 and 1,250, not served, then 1,125, 1,187 and 1,218, served. The gap, 1,218 to 1,250, is within 5%, so its ceiling is 1,218, after 10 runs ([`test_ceiling.py`](../bench/tests/test_ceiling.py)). The runner prints each ceiling as it's found, such as `pass 1, go-gin-fake, stream-20: ceiling 1218 requests a second`.
+
+A search's run is made like any other: a fresh container, 5 s of warm-up, 30 s measured, and its own file.
 
 ## A run's file
 
-`runs/<the start, in UTC>-<the target>-<the load>.json`, written once and never edited. The target is the backend and its upstream, such as `go-gin-fake-server`, or an upstream alone, such as `fake-server-alone`. The load is a rate, such as `500rps`, or `30x1` for 30 requests one at a time. It holds:
+`runs/<the start, in UTC>-<the target>-<the workload>-<the load>.json`, written once and never edited. The target is the backend and its upstream, such as `go-gin-fake-server`, or an upstream alone, such as `fake-server-alone`. The workload is its name, such as `stream-long`. The load is a rate, such as `500rps`, or `30x1` for 30 requests one at a time. It holds:
 
 | Field | What |
 |---|---|
-| `schema` | 5. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
+| `schema` | 5. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
-| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default. Null when the load went straight to the upstream |
-| `upstream` | Its name, `fake`, `fake-server` or `llama-cpp`, its image's ID, and its limits, as for the backend. The in-process fake has neither: it's part of the backend |
-| `workload` | The request, the rate, the durations, the connections, and the fake's settings; or, one at a time, the count of requests |
-| `load_generator` | oha's version, its whole command, and the cores it could run on, from the runner's own process |
+| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
+| `upstream` | Its name, `fake`, `fake-server` or `llama-cpp`, its image's ID, its limits and whether it stopped, as for the backend. The in-process fake has none of them: it's part of the backend |
+| `workload` | Its name, the request, the rate, the time each answer is due to end, the durations, the connections, and the fake's settings; or, one at a time, the count of requests |
+| `asleep_s` | How long the machine slept during the run, in seconds: how far the wall clock ran ahead of the monotonic clock, which stops while a machine sleeps. A run with 1 s or more is made again, up to three times, and left out of the tables |
+| `rate_from` | Where the rate came from: `workload`, one of the workload's own; `search`, one the ceiling's search chose; or `--rate`, one asked for, when no ceiling is searched |
+| `load_generator` | oha's version, its whole command, the cores it could run on, and how its connections take their ports: `tcp_tw_reuse` and `local_ports`, from the runner's own process |
 | `repository` | The commit, and `dirty`: whether a tracked file differed from it |
 | `machine` | Your description of the host, from `BENCH_MACHINE` in `.env`; Docker's version, OS, kernel, architecture, CPUs and memory; Compose's version; and the timer probe's median and p99 |
 | `results` | The requests sent and due, the rate reached, whether the load was kept (99% of the requests due were sent), the counts by status and by error, the bytes of every answer together, one whole answer's bytes, whether every answer was whole, the latency's p50, p95 and p99, and the time to the first byte |
 | `oha` | oha's whole output |
 
-**What the file doesn't hold yet:** the backend's memory and CPU use, and each event's time. The limits are provisional until plan step 3.1, and timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+**What the file doesn't hold yet:** each event's time, plan step 3.3's, and the backend's memory and CPU use, plan step 3.4's. Timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
 
 ## Reading a table of runs
 
-The runner prints one table for each upstream, with one row for each target at each load:
+The runner prints one table for each upstream and workload, with one row for each target at each of the workload's rates, or at each rate `--rate` asked for. The search's runs are left out of it, since each pass's rates differ:
 
 | Column | What it says |
 |---|---|
@@ -96,14 +125,27 @@ The runner prints one table for each upstream, with one row for each target at e
 | Kept the load | In how many passes the load generator sent at least 99% of the requests that were due |
 | All answers whole | In how many passes every request got a 200 and a body of a whole answer's size |
 
+Below it, unless `--rate` was given, a second table gives each target's [ceiling](#the-ceiling):
+
+| Column | What it says |
+|---|---|
+| Ceiling, requests a second | The highest rate served: the passes' median, and their range in brackets. When a pass found no ceiling within its bounds, each pass's in turn, such as "8000 or more" or "below 100" |
+| Answers open at it | The answers due open at once at the ceiling: its rate times the due time |
+| p50 there, ms | The median latency in the run at the ceiling's rate, over the passes that found one |
+| p99 there, ms | The same, for the p99 |
+| Runs | How many runs the workload's rates and the search took, over all the passes |
+
 How to read a row:
-- **Every stream of the `stream-20` workload is due to end at 240 ms,** by the fake's timetable, and its first token at 50 ms. So from the in-process fake, a p50 of 241.0 ms says the backend added 1.0 ms at the median.
+- **Every answer of `stream-20` and `whole-20` is due to end at 240 ms,** by the fake's timetable, and every stream's first token at 50 ms. So from the in-process fake, a p50 of 241.0 ms says the backend added 1.0 ms at the median. Every answer of `stream-long` is due at 2,540 ms.
+- **From `whole-20`, the first byte is the whole answer's:** it comes at about 240 ms, not 50.
 - **Through an upstream, read the "Added" columns.** The upstream is late by itself, and its row says by how much. A backend's `+1.1` says its median stream ended 1.1 ms after the upstream's own.
 - **"n/a"** is a row with nothing to compare with: the upstream alone, or the in-process fake, which has no upstream. **"none"** is a comparison that can't be made: in that pass, the backend or the upstream didn't keep its load, or not every answer was whole.
-- **A healthy row** has a p50 and a p99 just above 240 ms, nothing under "Not 200", its load kept and its answers whole in every pass.
+- **A healthy row** has a p50 and a p99 just above its due time, nothing under "Not 200", its load kept and its answers whole in every pass.
 - **A 200 isn't always an answer.** A stream answers 200 as soon as its request is valid. If its upstream then fails, the failure comes as an `error` event in a short body, sometimes within 2 ms. So before each run, the runner asks for one answer and keeps its size: both fakes answer the same request with the same bytes every time. A run's answers were all whole when every request got a 200 and the bytes add up. A real model's answers vary in size, so through llama.cpp only the statuses are checked ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)).
 - **A row that didn't keep its load** is a backend past its ceiling. Requests waited in the load generator, so the latencies run to seconds, and the percentiles leave out the requests that were never sent. Such a row says "it can't serve this rate", and its figures say little more.
-- **A row can keep its load and still be past its ceiling.** The load generator has connections to spare, four times the streams due open at once. So a backend just past its ceiling gets every request, and they queue inside it instead. Its p50 then runs far past the upstream's, and its "Added" time measures that queue, not what each request costs. One example is Python at 200 a second through the fake server, +1,086.9 ms on 2026-11-16 ([below](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx)).
+- **A backend that stopped during a run,** killed for going past its memory limit, fails the requests still open and every one after. The runner's line on the run says `THE BACKEND STOPPED (exit 137, out of memory)`, its file says the same under `stopped`, and the run isn't served. The next run starts it again. Killed during the warm-up, the backend's name no longer resolves, so oha fails too, and the line adds `OHA FAILED` with oha's error.
+- **A run the machine slept through** says `THE MACHINE SLEPT FOR 1020.4 s`, say. It's made again, and left out of the tables.
+- **A row can keep its load and still be past its ceiling.** The load generator has connections to spare, a second of requests beyond the answers due open. So a backend just past its ceiling gets every request, and they queue inside it instead. Its p50 then runs far past the upstream's, and its "Added" time measures that queue, not what each request costs. One example is Python at 200 a second through the fake server, +1,086.9 ms on 2026-11-16 ([below](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx)). So a rate is served only when its median ends close to its due time too ([the ceiling](#the-ceiling)).
 - **The first token's time isn't corrected for waiting:** oha counts it from when a request was sent, not from when it was due ([0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md)). Read it only in rows that kept their load.
 - **A wide range in brackets** says the passes disagreed: something disturbed one of them, on the machine or in the backend.
 - **The difference of two medians isn't the median of each request's difference.** It describes the typical request, and says nothing of the tail. Each event's own time is plan step 3.3's.
@@ -344,6 +386,84 @@ What the runs show:
 - **Python added 3.2 ms at 100 a second through the fake server,** and fell behind at 2,000 from both upstreams.
 - **These check the settings, and aren't the step's numbers:** one pass, on a busy Mac, whose timing numbers are for development ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)). They're the first runs since the Python and Gin backends stopped logging each request.
 
+## A check of the workloads, on 2026-12-17
+
+Plan step 3.2's workloads and ceilings, checked with one pass on the development Mac named above, kept awake with `caffeinate`, from a POSIX shell ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md)):
+
+```text
+BACKEND_CPUSET=2,3 HELPER_CPUSET=0,1 caffeinate -i -s docker compose run --rm runner --passes 1
+```
+
+194 runs, from commit `0b35b97`: `runs/20261217T141522Z-python-fastapi-fake-stream-20-100rps.json` to `runs/20261217T164356Z-fake-server-alone-stream-long-681rps.json`. The pass took 2 h 29 min 36 s, from 14:15:12 to 16:44:48 UTC. Its files take 1,161,127 bytes, 3.4 to 6.8 kB each. The check found a fault in Python's upstream client ([below](#what-the-check-found)). Once it was fixed, Python through the fake server ran again, from commit `bd16310`, with `--backend python-fastapi --upstream fake-server` added. That was 56 runs, the fake server alone's among them, `runs/20261217T175355Z-python-fastapi-fake-server-stream-20-100rps.json` to `runs/20261217T183710Z-fake-server-alone-stream-long-887rps.json`, from 17:53:39 to 18:38:00 UTC, 337,342 bytes.
+
+Each target's ceiling, in requests a second. Where a cell has two, the second is from the re-run:
+
+| Workload | Upstream | Python, FastAPI | Go, `net/http` | Go, Gin | The fake server alone |
+|---|---|---|---|---|---|
+| `stream-20` | The in-process fake | 577 | 3,500 | 5,000 | |
+| `whole-20` | The in-process fake | 2,875 | 8,000 or more | 8,000 or more | |
+| `stream-long` | The in-process fake | 85 | 387 | 387 | |
+| `stream-20` | The fake server | below 100, then 275 | 1,937 | 2,000 | 3,875, then 4,000 |
+| `whole-20` | The fake server | 609, then 193 | 7,000 | 7,500 | 8,000 or more, then 7,250 |
+| `stream-long` | The fake server | 51, then below 40 | 387 | 375 | 662, then 850 |
+
+The runner's full tables are in its output, and every number in them is in the runs' files. The rows that matter below are quoted where they're used.
+
+### What the check found
+
+- **Every run can be read as it was meant.**
+  - All 194 are schema 5, from `0b35b97`, with `"dirty": false`; so are the re-run's 56, from `bd16310`.
+  - Each backend ran on cores 2 and 3, with 1 CPU of time, 536,870,912 bytes and 65,536 open files. The fake server and the load generator ran on cores 0 and 1.
+  - The load generator's ports ran from 1,024 to 65,535, with `tcp_tw_reuse` at 1.
+  - `asleep_s` is 0.0 in every run, the re-run's too.
+  - The timer probe read 2.0 to 3.4 ms late at the median, and 2.4 to 28.5 ms at the p99.
+- **Every search ended by its rule,** after 5 to 11 runs, and the pass ran to its end. No connection failed for want of a port. Both Go servers served `whole-20` at 8,000 a second from their in-process fakes. Before the ports were fixed, nothing passed 4,375 ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md#learned-while-building-it)).
+- **Through the fake server, the Go servers ran out of memory at their highest rates.** In eight runs, the backend was killed at its 512 MiB, with exit 137:
+  - Gin at `stream-20` 4,000 a second;
+  - `net/http` at `whole-20` 7,250, 7,500 and 8,000, each within its warm-up, so oha sent nothing;
+  - Gin at `whole-20` 7,750 and 8,000;
+  - both at `stream-long` 1,000.
+
+  The runner recorded each, and went on. From the in-process fake, no backend was killed. Go's garbage collector isn't told the container's limit; whether it should be is an open question ([benchmarking](benchmarking.md#open-questions)).
+- **Python opened a new connection to the fake server for every stream,** against the contract ([backends](backends.md#the-upstream-client)). It was fixed in `bd16310`, but the fix didn't settle Python's numbers through the fake server:
+  - In the pass, at 100 `stream-20` requests a second, Python didn't keep its load: 2,558 of 3,000 sent. Its median answer took 244 ms, but one in ten took 5.5 s or more, up to 6.1 s.
+  - In the re-run, it served 275 `stream-20` requests a second. But it served only 193 `whole-20`, against 609 in the pass, and not even 40 `stream-long`, against 51. The fix doesn't touch whole answers, and the owner was using the Mac until 18:29 UTC.
+
+  So once the Mac was idle, the old image and the fixed one were sent the same loads, alternating ([how](#how-the-two-pythons-were-compared)):
+  - `stream-20` at 300 a second, three runs each: both served every request. The fix ended streams 0.6 ms sooner at the median: 242.8 to 242.9 ms, against 243.4 to 243.5.
+  - `whole-20` and `stream-20` at 200 a second, once each: both served, within 0.2 ms of each other.
+  - `stream-long` at 40 a second, seven runs each: each image fell behind once, with a p99 of 9 to 10 s, and served the other six.
+
+  So the fix is the contract's, and saves a little at the median. The stalls of several seconds come with both versions, and their cause isn't known yet. On this Mac they make Python's ceilings through the fake server uncertain.
+- **The fake server alone served more than any backend through it:** 3,875 `stream-20` requests a second, 8,000 or more `whole-20`, and 662 `stream-long`, on two cores it shared with the load generator. So it held no backend back (R4).
+- **The 10 ms margin sets some ceilings.** Past some ceilings, the median rose a few milliseconds at a time while the load was kept:
+  - Gin from its in-process fake, at `stream-20`: 241.9 ms at 4,000 a second, 246.7 at 5,000, 258.0 at 5,250, 257.0 at 5,500 and 273.3 at 6,000. With a 20 ms margin its ceiling would have been 5,500 or more (computed from these runs).
+  - `net/http` through the fake server, at `stream-long`: 2,541.8 ms at 300 a second, 2,544.8 at 375, 2,547.7 at 387 and 2,550.2 at 400. So 400 missed by 0.2 ms.
+
+  Elsewhere the median jumped: `net/http` from its in-process fake went from 2,541.7 ms at 387 `stream-long` requests a second to 8,436.1 at 400. The rule is the same for every backend, and each ceiling's "p50 there" says how close it was.
+- **Python's ceiling flips between passes.** Its code from the in-process fake didn't change across the three checks, which found 687, 462 and 577 `stream-20` requests a second. Within this pass, 88 `stream-long` requests a second fell far behind (p50 2,971.7 ms), and 92 nearly kept up (2,552.9 ms). Once Python falls behind, its queue grows for the rest of the run.
+- **The Mac disturbed some runs.** The owner was using it until 16:09 UTC, when macOS's power log shows the display turning off.
+  - Both Go servers' `stream-long` ceilings from the in-process fake were 387, at about 15:05 UTC. They were 606 and 550 in the uncommitted check of 2026-12-15.
+  - Through the fake server, which costs them more, both kept 400 a second, at 16:24 and 16:31.
+  - Gin through the fake server served `stream-20` at 2,000 a second, and kept its load at 3,000 (p50 271.6 ms). But at 2,062 to 2,500 it fell far behind. At 2,062, only 6,022 of 61,860 requests were sent, and the timer probe's p99 before that run was 26.2 ms.
+  - The re-run was disturbed too. The fake server alone hadn't changed, but its ceilings came out at 4,000, 7,250 and 850 requests a second, against 3,875, 8,000 or more and 662 in the pass. Both times it served more than any backend through it.
+
+  So those ceilings aren't settled. Three passes on a quiet machine settle them.
+- **One pass takes about 2.5 hours on the Mac,** 46 s a run on average. So `docker compose run --rm runner`'s three passes take about 7.5 hours, and write about 580 files (computed).
+- **These check the workloads, and aren't the step's numbers:** one pass, on a Mac in use, whose timing numbers are for development ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+
+### How the two Pythons were compared
+
+By hand, on 2026-12-17 from 18:43 to 19:01 UTC, with the Mac idle and kept awake. The two images were built from commit `0b35b97`'s upstream client and from `bd16310`'s. For each load, the backend and the fake server started afresh, on the runner's cores and limits, with the fakes' pace. Then the runner's own oha command, read from a run's file, ran for 5 s and again for 30 s, measured. The loads weren't saved as runs, since the runner didn't make them.
+
+### What building it taught
+
+Two earlier checks, on 2026-12-15, found four faults in the runner, each fixed before this check. Their 255 runs weren't committed. The details are in [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md#learned-while-building-it):
+- **The load generator ran out of source ports** past 4,375 requests a second, so its container now has the whole range, and reuses ports in TIME-WAIT ([what a run is](#what-a-run-is)).
+- **A backend killed for its memory ended the runner.** Such a run is now saved, not served, and the runner goes on.
+- **When the backend was killed during the warm-up,** oha failed too: the backend's name no longer resolved. Such a run is also saved, with oha's error.
+- **The Mac slept on battery,** twice, for 17 and 55 minutes. Docker's VM stopped with it, and the runs it spanned measured the pause. Each run now records `asleep_s`, how far the wall clock ran ahead of the monotonic clock, which stops during a sleep. A run the machine slept through for a second or more is made again, up to three times, and left out of the tables.
+
 ## Making the numbers
 
 The numbers are made on the machine the owner names, with one command. On that machine:
@@ -351,7 +471,7 @@ The numbers are made on the machine the owner names, with one command. On that m
 1. **Get the repository,** and Docker with Compose. Docker 28.0.4 with Compose 2.38.2, and Docker 29.5.2 with Compose 5.5.1, are known to work ([gates](gates.md#in-ci)). In a clone made on Windows before 2026-11-10, run record [0021](../spec/decisions/0021-keep-lf-line-endings-on-every-system-with-a-gitattributes.md)'s four commands first, so the runs say `"dirty": false`.
 2. **Copy `.env.example` to `.env`,** and describe the host in `BENCH_MACHINE`, such as `BENCH_MACHINE="Ryzen 7 7700, 8 cores, 32 GB, Ubuntu 24.04, native Docker"`. Docker can't always see its host. On a machine with cores to spare, also give the backends and the helpers cores that don't overlap, such as `BACKEND_CPUSET=2,3` and `HELPER_CPUSET=0,1` ([the limits](#what-a-run-is)). On a CPU with fast and slow cores, the backends get fast ones.
 3. **Check the backends:** `docker compose run --rm conformance`. It builds every image, and prints how late the machine's timers wake.
-4. **Stop everything else on the machine, then run:** `docker compose run --rm runner`. It takes about 73 minutes, writes 105 files in `runs/`, and ends with two tables.
+4. **Stop everything else on the machine, keep it awake and on power, then run:** `docker compose run --rm runner`. On a Mac, `caffeinate -i -s docker compose run --rm runner` keeps it awake; a laptop needs its lid open. It takes about 7.5 hours, an overnight run, and writes about 580 files in `runs/` (computed from one pass on the Mac), and ends with a table for each upstream and workload, each with its ceilings. Each run is saved as it ends, so an interruption loses only the closing tables.
 5. **For llama.cpp too:** `docker compose up -d --wait llama-cpp`, which downloads the model the first time, then `docker compose run --rm runner --upstream llama-cpp`: 12 runs, which took 188 s on the Mac.
 6. **Commit the new files in `runs/`,** and write the tables into this page, under a heading with the date and the machine. On Linux the files belong to root, since the runner's container runs as root; git reads them all the same.
 
@@ -452,6 +572,7 @@ What these numbers are:
 - **For development.** Docker Desktop runs its containers in a VM, WSL 2, so its timing numbers don't reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
 - **Not compared with the Mac's check above** ([0008](../spec/decisions/0008-run-anywhere-with-docker-and-record-the-machine.md)).
 - **Under provisional limits and rates,** which plan steps 3.1 and 3.2 set.
+- **With Python opening a new connection for every stream** through the fake server, a fault found and fixed on 2026-12-17 ([backends](backends.md#the-upstream-client)). Its numbers for streams through the fake server include that cost. On the idle Mac, the fix saved 0.6 ms at the median at 300 `stream-20` requests a second, and changed nothing that Python served ([below](#what-the-check-found)). How much it moved Python's ceiling here isn't known. llama.cpp's runs weren't affected: it closes its connection after each stream anyway.
 
 ## The first numbers, on 2026-11-10, on a Core i7-12850HX
 

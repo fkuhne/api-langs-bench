@@ -1,0 +1,279 @@
+{
+  "schema": 5,
+  "id": "20261217T163243Z-go-gin-fake-server-stream-long-1000rps",
+  "started_at": "2026-12-17T16:32:43Z",
+  "pass": 1,
+  "rate_from": "workload",
+  "asleep_s": 0.0,
+  "target": "go-gin-fake-server",
+  "backend": {
+    "service": "go-gin",
+    "image": "sha256:c843fc1dcd60146423d621937d25f46e8bedc22657e090decef1ad3b92d4c11f",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      }
+    },
+    "stopped": {
+      "exit_code": 137,
+      "out_of_memory": true
+    }
+  },
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:d9a85c0825c40c28c490b79f45414df9bd29ae622f9a5be1f3455e09c1270ca4",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-long",
+    "method": "POST",
+    "path": "/api/chat/stream",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 250
+      }
+    },
+    "rate_per_s": 1000,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 3540,
+    "due_ms": 2540,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "1000",
+      "--latency-correction",
+      "-c",
+      "3540",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 250}}",
+      "http://go-gin:8000/api/chat/stream"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "0b35b97e61d5852da9acb8d3c4145bd3f4938404",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 3.384,
+      "p99_late_ms": 4.981
+    }
+  },
+  "warmup": {
+    "requests": 5000
+  },
+  "results": {
+    "requests": 22693,
+    "requests_due": 30000,
+    "rate_per_s": 756.4333333333333,
+    "rate_kept": false,
+    "statuses": {
+      "200": 680
+    },
+    "errors": {
+      "Connection refused (os error 111)": 55,
+      "No route to host (os error 113)": 1,
+      "connection error": 355,
+      "error reading a body from connection": 2630,
+      "operation was canceled": 50,
+      "timeout": 18922
+    },
+    "size_bytes": 5925520,
+    "answer_bytes": 8714,
+    "complete": false,
+    "latency_ms": {
+      "min": 2542.76,
+      "mean": 2775.598,
+      "p50": 2765.578,
+      "p95": 3038.343,
+      "p99": 3137.027,
+      "max": 3239.095
+    },
+    "first_byte_ms": {
+      "p50": 51.613,
+      "p95": 123.039,
+      "p99": 167.805
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 0.02996518750275415,
+      "total": 35.003332355,
+      "slowest": 3.239094664,
+      "fastest": 2.54276045,
+      "average": 2.775598052311764,
+      "requestsPerSec": 648.3097029119987,
+      "totalData": 5925520,
+      "sizePerRequest": 8714,
+      "sizePerSec": 169284.45383153865
+    },
+    "metrics": {
+      "success_rate": 0.02996518750275415,
+      "requests_per_sec": 648.3097029119987,
+      "latency_ms": {
+        "min": 2542.76,
+        "mean": 2775.598,
+        "p50": 2765.578,
+        "p95": 3038.343,
+        "p99": 3137.027,
+        "max": 3239.095
+      }
+    },
+    "responseTimeHistogram": {
+      "2.54276045": 1,
+      "2.6123938713999997": 116,
+      "2.6820272928": 115,
+      "2.7516607142": 86,
+      "2.8212941356": 100,
+      "2.890927557": 97,
+      "2.9605609784": 75,
+      "3.0301943998": 51,
+      "3.0998278212": 26,
+      "3.1694612426": 11,
+      "3.239094664": 2
+    },
+    "latencyPercentiles": {
+      "p10": 2.588748723,
+      "p25": 2.641428681,
+      "p50": 2.765577684,
+      "p75": 2.885215349,
+      "p90": 2.9916408370000003,
+      "p95": 3.038342577,
+      "p99": 3.137026733,
+      "p99.9": 3.239094664,
+      "p99.99": 3.239094664
+    },
+    "firstByteHistogram": {
+      "0.050321009": 1,
+      "0.0627075679": 559,
+      "0.0750941268": 14,
+      "0.0874806857": 14,
+      "0.0998672446": 21,
+      "0.1122538035": 24,
+      "0.12464036240000001": 18,
+      "0.1370269213": 10,
+      "0.1494134802": 2,
+      "0.16180003910000001": 5,
+      "0.174186598": 12
+    },
+    "firstBytePercentiles": {
+      "p10": 0.050638768,
+      "p25": 0.050917781,
+      "p50": 0.051613061,
+      "p75": 0.054148176,
+      "p90": 0.104159919,
+      "p95": 0.123039394,
+      "p99": 0.167805194,
+      "p99.9": 0.174186598,
+      "p99.99": 0.174186598
+    },
+    "rps": {
+      "mean": 1176.535206309796,
+      "stddev": 931.8733880931677,
+      "max": 3269.157390006817,
+      "min": 0.38278350012166756,
+      "percentiles": {
+        "p10": 19.362103120934716,
+        "p25": 374.658264830201,
+        "p50": 1001.3292645985682,
+        "p75": 1943.7228214668853,
+        "p90": 2424.9331627796314,
+        "p95": 2776.2176383784204,
+        "p99": 3269.157390006817,
+        "p99.9": 3269.157390006817,
+        "p99.99": 3269.157390006817
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.00018229337794117633,
+        "fastest": 1.5913e-05,
+        "slowest": 0.012883385
+      },
+      "DNSLookup": {
+        "average": 5.391469117647064e-06,
+        "fastest": 1.416e-06,
+        "slowest": 0.000176038
+      },
+      "firstByte": {
+        "average": 0.0620848438220588,
+        "fastest": 0.050321009,
+        "slowest": 0.174186598
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 680
+    },
+    "errorDistribution": {
+      "Connection refused (os error 111)": 55,
+      "No route to host (os error 113)": 1,
+      "connection error": 355,
+      "error reading a body from connection": 2630,
+      "operation was canceled": 50,
+      "timeout": 18922
+    }
+  }
+}

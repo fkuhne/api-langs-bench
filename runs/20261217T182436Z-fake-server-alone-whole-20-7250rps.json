@@ -1,0 +1,248 @@
+{
+  "schema": 5,
+  "id": "20261217T182436Z-fake-server-alone-whole-20-7250rps",
+  "started_at": "2026-12-17T18:24:36Z",
+  "pass": 1,
+  "rate_from": "search",
+  "asleep_s": 0.0,
+  "target": "fake-server-alone",
+  "backend": null,
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:d9a85c0825c40c28c490b79f45414df9bd29ae622f9a5be1f3455e09c1270ca4",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "whole-20",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "body": {
+      "max_tokens": 20,
+      "model": "local",
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ]
+    },
+    "rate_per_s": 7250,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 8990,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "7250",
+      "--latency-correction",
+      "-c",
+      "8990",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"max_tokens\": 20, \"model\": \"local\", \"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}]}",
+      "http://fake-server:8080/v1/chat/completions"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "bd16310a810e67da06dfb3af341f143fa3511c25",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 3.308,
+      "p99_late_ms": 4.846
+    }
+  },
+  "warmup": {
+    "requests": 36243
+  },
+  "results": {
+    "requests": 217489,
+    "requests_due": 217500,
+    "rate_per_s": 7249.633333333333,
+    "rate_kept": true,
+    "statuses": {
+      "200": 217489
+    },
+    "errors": {},
+    "size_bytes": 147675031,
+    "answer_bytes": 679,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.1,
+      "mean": 271.604,
+      "p50": 243.613,
+      "p95": 402.375,
+      "p99": 678.945,
+      "max": 856.399
+    },
+    "first_byte_ms": {
+      "p50": 243.069,
+      "p95": 396.52,
+      "p99": 671.616
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.449832742,
+      "slowest": 0.856398653,
+      "fastest": 0.240099569,
+      "average": 0.2716041324474084,
+      "requestsPerSec": 7142.535127952066,
+      "totalData": 147675031,
+      "sizePerRequest": 679,
+      "sizePerSec": 4849781.351879453
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 7142.535127952066,
+      "latency_ms": {
+        "min": 240.1,
+        "mean": 271.604,
+        "p50": 243.613,
+        "p95": 402.375,
+        "p99": 678.945,
+        "max": 856.399
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240099569": 1,
+      "0.3017294774": 187939,
+      "0.36335938580000005": 14333,
+      "0.42498929420000003": 6262,
+      "0.4866192026": 2144,
+      "0.5482491110000001": 1381,
+      "0.6098790194000001": 740,
+      "0.6715089278": 1894,
+      "0.7331388362": 2670,
+      "0.7947687446": 124,
+      "0.8563986530000001": 1
+    },
+    "latencyPercentiles": {
+      "p10": 0.240890722,
+      "p25": 0.2414662,
+      "p50": 0.243612927,
+      "p75": 0.258920134,
+      "p90": 0.329514426,
+      "p95": 0.402375233,
+      "p99": 0.678945053,
+      "p99.9": 0.729581581,
+      "p99.99": 0.756730697
+    },
+    "firstByteHistogram": {
+      "0.240054563": 1,
+      "0.3007839987": 189339,
+      "0.3615134344": 13292,
+      "0.4222428701": 5949,
+      "0.4829723058": 2231,
+      "0.5437017415000001": 1281,
+      "0.6044311772": 707,
+      "0.6651606129000001": 2155,
+      "0.7258900486": 2363,
+      "0.7866194843000001": 168,
+      "0.84734892": 3
+    },
+    "firstBytePercentiles": {
+      "p10": 0.240714607,
+      "p25": 0.241258657,
+      "p50": 0.243069459,
+      "p75": 0.25630993,
+      "p90": 0.325015533,
+      "p95": 0.396519881,
+      "p99": 0.671615654,
+      "p99.9": 0.721039609,
+      "p99.99": 0.756555985
+    },
+    "rps": {
+      "mean": 7561.22137704274,
+      "stddev": 5849.319526743772,
+      "max": 93261.10061026626,
+      "min": 3.94382102668846,
+      "percentiles": {
+        "p10": 1580.6608047334225,
+        "p25": 4859.011613176033,
+        "p50": 7039.594796591906,
+        "p75": 8694.230136272154,
+        "p90": 12929.192138442979,
+        "p95": 16636.41695539409,
+        "p99": 29264.36697515602,
+        "p99.9": 67477.90098515683,
+        "p99.99": 93261.10061026626
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.002543579443159044,
+        "fastest": 2.2792e-05,
+        "slowest": 0.068807154
+      },
+      "DNSLookup": {
+        "average": 8.161606117908785e-06,
+        "fastest": 1.5e-06,
+        "slowest": 0.010535721
+      },
+      "firstByte": {
+        "average": 0.26998756393755546,
+        "fastest": 0.240054563,
+        "slowest": 0.84734892
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 217489
+    },
+    "errorDistribution": {}
+  }
+}

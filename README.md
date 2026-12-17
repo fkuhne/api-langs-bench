@@ -50,7 +50,7 @@ The latest numbers, to show what a result looks like. Each backend streamed 20 p
 - **Both Go servers added about 1 ms** to each stream from their own fake, all the way to 2,000 requests a second. Through the fake server they added under 1 ms over it, up to 1,000 a second.
 - **Python added about 3.5 ms,** and kept up with 200 requests a second from its own fake, about 350 at most. Calling the fake server halved that, to about 175.
 
-**Read these as a preview, not a verdict.** They come from one development machine that runs Docker in a VM, under limits and rates that are still provisional, and Python runs as one process here. The measured report comes later, from native Linux. The full tables, their 105 runs and their caveats are in [the runner's notes](docs/runner.md#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx).
+**Read these as a preview, not a verdict.** They come from one development machine that runs Docker in a VM, before the fairness rules and the workloads were set, and Python runs as one process here. The measured report comes later, from native Linux. The full tables, their 105 runs and their caveats are in [the runner's notes](docs/runner.md#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx).
 
 ## Try it
 
@@ -84,7 +84,7 @@ Then check that every backend does the same work, and measure them:
 | Command | What it does | Time |
 |---|---|---|
 | `docker compose run --rm conformance` | Sends every backend the same requests, alone and through the fake server, and checks each answer and each fake's timing: 633 checks | About 3 minutes, once its images are built |
-| `docker compose run --rm runner --passes 1` | Sends each backend the workload at five rates, from 100 to 2,000 requests a second, from its own fake and through the fake server; saves each run in [`runs/`](runs/README.md); and prints a table of what each backend added over its upstream | About 25 minutes |
+| `docker compose run --rm runner --passes 1` | Sends each backend three workloads, each at five rates, then searches each one's ceiling: the highest rate it serves. Does so from each backend's own fake and through the fake server; saves each run in [`runs/`](runs/README.md); and prints a table for each workload, with what each backend added over its upstream, and each ceiling | About 2.5 hours |
 | `docker compose up -d --wait llama-cpp` | Starts llama.cpp with a small real model, to put behind a backend ([how](docs/llama-cpp.md)) | About 80 s the first time, which downloads 533 MB |
 | `docker compose down` | Stops everything | |
 
@@ -107,7 +107,7 @@ Port 8001 is Python on FastAPI, 8002 is Go on `net/http`, and 8003 is Go on Gin.
 |---|---|---|
 | 1 | A thin slice: the contract, three backends, the conformance suite, a first runner, CI, the first numbers | Done |
 | 2 | The local upstreams: a [fake server](docs/fake-server.md), each backend's [client](docs/backends.md#the-upstream-client) for it, [llama.cpp](docs/llama-cpp.md), and [runs through each](docs/runner.md#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx) | Done |
-| 3 | Measuring: the fairness rules, more workloads, how streams behave, memory and CPU | Under way: [the fairness rules](docs/backends.md#the-rule-they-all-follow) are set. The workloads come next |
+| 3 | Measuring: the fairness rules, more workloads, how streams behave, memory and CPU | Under way: [the fairness rules](docs/backends.md#the-rule-they-all-follow) and [the workloads, with each backend's ceiling](docs/runner.md#the-ceiling), are set. How streams behave comes next |
 | 4 | A remote upstream: an imitation behind a network emulator, and Ollama Cloud | Planned |
 | 5 | Conversations stored in PostgreSQL | Planned |
 | 6 | A web UI, and the first report | Planned |

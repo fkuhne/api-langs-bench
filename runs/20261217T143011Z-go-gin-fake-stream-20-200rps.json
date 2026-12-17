@@ -1,0 +1,257 @@
+{
+  "schema": 5,
+  "id": "20261217T143011Z-go-gin-fake-stream-20-200rps",
+  "started_at": "2026-12-17T14:30:11Z",
+  "pass": 1,
+  "rate_from": "workload",
+  "asleep_s": 0.0,
+  "target": "go-gin-fake",
+  "backend": {
+    "service": "go-gin",
+    "image": "sha256:c843fc1dcd60146423d621937d25f46e8bedc22657e090decef1ad3b92d4c11f",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      }
+    },
+    "stopped": null
+  },
+  "upstream": {
+    "name": "fake",
+    "image": null,
+    "limits": null,
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-20",
+    "method": "POST",
+    "path": "/api/chat/stream",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 20
+      }
+    },
+    "rate_per_s": 200,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 248,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "200",
+      "--latency-correction",
+      "-c",
+      "248",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 20}}",
+      "http://go-gin:8000/api/chat/stream"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "0b35b97e61d5852da9acb8d3c4145bd3f4938404",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.906,
+      "p99_late_ms": 6.837
+    }
+  },
+  "warmup": {
+    "requests": 1000
+  },
+  "results": {
+    "requests": 6000,
+    "requests_due": 6000,
+    "rate_per_s": 200.0,
+    "rate_kept": true,
+    "statuses": {
+      "200": 6000
+    },
+    "errors": {},
+    "size_bytes": 4938000,
+    "answer_bytes": 823,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.064,
+      "mean": 241.239,
+      "p50": 240.942,
+      "p95": 242.761,
+      "p99": 248.343,
+      "max": 276.897
+    },
+    "first_byte_ms": {
+      "p50": 50.869,
+      "p95": 52.51,
+      "p99": 57.639
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.237598298,
+      "slowest": 0.27689652,
+      "fastest": 0.240064173,
+      "average": 0.24123852462783327,
+      "requestsPerSec": 198.42845787116818,
+      "totalData": 4938000,
+      "sizePerRequest": 823,
+      "sizePerSec": 163306.6208279714
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 198.42845787116818,
+      "latency_ms": {
+        "min": 240.064,
+        "mean": 241.239,
+        "p50": 240.942,
+        "p95": 242.761,
+        "p99": 248.343,
+        "max": 276.897
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240064173": 1,
+      "0.2437474077": 5799,
+      "0.24743064239999998": 130,
+      "0.2511138771": 28,
+      "0.2547971118": 13,
+      "0.25848034649999996": 10,
+      "0.2621635812": 8,
+      "0.2658468159": 4,
+      "0.26953005059999996": 2,
+      "0.2732132853": 4,
+      "0.27689652": 1
+    },
+    "latencyPercentiles": {
+      "p10": 0.240292578,
+      "p25": 0.240533851,
+      "p50": 0.240942454,
+      "p75": 0.241367837,
+      "p90": 0.24188813,
+      "p95": 0.242760953,
+      "p99": 0.248343196,
+      "p99.9": 0.267195153,
+      "p99.99": 0.27689652
+    },
+    "firstByteHistogram": {
+      "0.050048865": 1,
+      "0.0557569084": 5909,
+      "0.0614649518": 56,
+      "0.0671729952": 10,
+      "0.0728810386": 11,
+      "0.078589082": 5,
+      "0.08429712539999999": 3,
+      "0.0900051688": 2,
+      "0.0957132122": 1,
+      "0.1014212556": 0,
+      "0.107129299": 2
+    },
+    "firstBytePercentiles": {
+      "p10": 0.050248887,
+      "p25": 0.050472179,
+      "p50": 0.050868892,
+      "p75": 0.051300394,
+      "p90": 0.051799726,
+      "p95": 0.052509823,
+      "p99": 0.057639058,
+      "p99.9": 0.082987575,
+      "p99.99": 0.107129299
+    },
+    "rps": {
+      "mean": 227.62905367877826,
+      "stddev": 1240.035585588643,
+      "max": 76178.8679826564,
+      "min": 4.0978999442980655,
+      "percentiles": {
+        "p10": 154.55427397432982,
+        "p25": 171.2387410527642,
+        "p50": 204.46561072447005,
+        "p75": 219.0027120200895,
+        "p90": 234.70360338095333,
+        "p95": 248.71724083041215,
+        "p99": 364.8624340921719,
+        "p99.9": 2850.2645579933364,
+        "p99.99": 76178.8679826564
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.0007236032217741938,
+        "fastest": 0.00012273,
+        "slowest": 0.010327501
+      },
+      "DNSLookup": {
+        "average": 5.9883153225806476e-05,
+        "fastest": 1.0293e-05,
+        "slowest": 0.001488306
+      },
+      "firstByte": {
+        "average": 0.051168126224666786,
+        "fastest": 0.050048865,
+        "slowest": 0.107129299
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 6000
+    },
+    "errorDistribution": {}
+  }
+}

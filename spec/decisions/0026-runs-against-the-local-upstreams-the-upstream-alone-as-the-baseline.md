@@ -79,6 +79,8 @@ On 2026-11-16, on the owner's Core i7-12850HX with Docker Desktop on Windows: 11
 - **Through llama.cpp, a backend's cost doesn't show on this machine either.** The model's own median moved from 356 to 550 ms between runs.
 - **The seed holds:** every backend's 30 answers came to the same bytes in every pass.
 
+*Answered on 2026-12-15 by [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md): the ladder, 100 to 2,000 a second, is final for `stream-20` and `whole-20`, and each target's ceiling is searched from it.*
+
 ## Sources
 
 - [oha 1.16.0's `client.rs` and `result_data.rs`](https://github.com/hatoo/oha/tree/v1.16.0/src), read on 2026-11-13.

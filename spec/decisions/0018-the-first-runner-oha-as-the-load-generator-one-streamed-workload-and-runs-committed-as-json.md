@@ -85,6 +85,8 @@ The first runner is `docker compose run --rm runner`, in Python, in `bench/`. It
 - [x] dulwich reads the commit, and whether tracked files changed, from a repository mounted read-only. To check in this step. *2026-11-09: it read the commit with `dirty` true while files were changed, and false in the first runs, made from a clean tree with new runs untracked ([runner](../../docs/runner.md#the-first-runs-on-2026-11-09)).*
 - [x] `dirty` means the same on a Windows checkout. *2026-11-10: it doesn't yet. All 36 of the first numbers' runs say true. Reproduced on the Mac; on that machine the tree is clean and `core.autocrlf` is `true`, set in `C:/Program Files/Git/etc/gitconfig` (the owner, 2026-11-10): a clone checked out with CRLF line endings, by a `core.autocrlf` set outside the repository as Git for Windows sets it, read as dirty in 180 of 183 tracked files; with the setting in the clone's own config, or with LF endings, it read as clean ([runner](../../docs/runner.md#why-every-file-says-dirty)). Fixed by a `.gitattributes` ([0021](0021-keep-lf-line-endings-on-every-system-with-a-gitattributes.md)); to tick with a run on that machine that says false.* *2026-11-16: yes. The 105 runs made there after the new checkout all say false ([runner](../../docs/runner.md#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx)).*
 
+*Answered on 2026-12-15 by [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md): three workloads, `stream-20`, `whole-20` and `stream-long`, each at rates of its own, and each target's ceiling found by one rule.*
+
 ## Sources
 
 - GitHub's API for each tool's latest release and last push, 2026-11-09.
