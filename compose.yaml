@@ -343,9 +343,10 @@ services:
       HELPER_CPUSET: ${HELPER_CPUSET:-}
 
   # The runner: docker compose run --rm runner
-  # `--backend go-gin`, `--rate 100` and `--passes 1` may follow. It sends one workload, at a
-  # ladder of rates, to each backend in turn, the others stopped, in three passes, and saves
-  # each run once in runs/ (spec/decisions/0018, spec/decisions/0020). Like the
+  # `--upstream fake-server`, `--workload stream-20`, `--backend go-gin`, `--rate 100` and
+  # `--passes 1` may follow. It sends three workloads, each at five rates, then searches each
+  # one's ceiling, to each backend in turn, the others stopped, in three passes, and saves each
+  # run once in runs/ (spec/decisions/0018, spec/decisions/0028). Like the
   # conformance suite, it starts the backends through Docker's socket, and leaves each running
   # with the settings below.
   runner:

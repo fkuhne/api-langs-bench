@@ -456,6 +456,30 @@ The runner's full tables are in its output, and every number in them is in the r
 
 By hand, on 2026-12-17 from 18:43 to 19:01 UTC, with the Mac idle and kept awake. The two images were built from commit `0b35b97`'s upstream client and from `bd16310`'s. For each load, the backend and the fake server started afresh, on the runner's cores and limits, with the fakes' pace. Then the runner's own oha command, read from a run's file, ran for 5 s and again for 30 s, measured. The loads weren't saved as runs, since the runner didn't make them.
 
+### Go's memory limit, checked
+
+After the check, the Go backends got `GOMEMLIMIT=460MiB`, 10% under their 512 MiB ([0030](../spec/decisions/0030-the-go-backends-set-gomemlimit-10-under-their-memory-limit-from-a-setting-in-compose.md)). They were then sent the rates that had killed them, through the fake server, from commit `c80502a`, with the same settings as the check, from a POSIX shell:
+
+```text
+docker compose run --rm runner --backend go-nethttp --backend go-gin --upstream fake-server --passes 1 --workload whole-20 --rate 7250 --rate 8000
+docker compose run --rm runner --backend go-nethttp --backend go-gin --upstream fake-server --passes 1 --workload stream-20 --rate 4000
+docker compose run --rm runner --backend go-nethttp --backend go-gin --upstream fake-server --passes 1 --workload stream-long --rate 1000
+```
+
+12 runs, schema 6, `runs/20261217T192001Z-go-nethttp-fake-server-whole-20-7250rps.json` to `runs/20261217T192827Z-fake-server-alone-stream-long-1000rps.json`, from 19:19:51 to 19:29:26 UTC, 72,741 bytes. Each Go run records `"go_memory_limit": "460MiB"`.
+
+| Workload and rate | Go `net/http` | Go Gin | The fake server alone |
+|---|---|---|---|
+| `whole-20`, 7,250 a second | Killed at 512 MiB | Killed | Served, p50 241.1 ms |
+| `whole-20`, 8,000 a second | Killed | Killed within its warm-up | Served, p50 241.2 ms |
+| `stream-20`, 4,000 a second | Killed | Fell behind: 55,860 of 120,000 sent | Served, p50 241.8 ms |
+| `stream-long`, 1,000 a second | Killed | Killed | Fell behind: 21,861 of 30,000 sent |
+
+What it shows:
+- **The limit didn't stop the kills.** 7 of the 8 Go runs were killed, as without it. Gin was also killed at 7,250 `whole-20` requests a second, a rate it hadn't been sent before. In the check's pass, without the limit, it served 7,500. That's one run each, on different hours.
+- **Go kept its own memory lower.** The seven killed processes held 411 to 459 MiB of anonymous memory, against 459 to 474 MiB without the limit (the VM's kernel log). So memory the Go runtime doesn't manage filled the rest of the 512 MiB. The kernel's buffers for thousands of connections are the likely part, unchecked ([open questions](benchmarking.md#open-questions)).
+- **The fake server alone fell behind at 1,000 `stream-long` requests a second,** right after Gin's kill. It had served that rate in the pass and in the re-run, with a p50 of 2,614.0 and 2,567.7 ms. Whether a kill leaves something behind in the VM for the next run is an open question too.
+
 ### What building it taught
 
 Two earlier checks, on 2026-12-15, found four faults in the runner, each fixed before this check. Their 255 runs weren't committed. The details are in [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md#learned-while-building-it):

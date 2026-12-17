@@ -216,7 +216,7 @@ Each backend runs in its ecosystem's documented production set-up, with one rule
 - **Warnings and errors are still logged,** to stdout.
 - **The conformance suite checks the log rule for every backend,** from each upstream: four requests, whole and streamed, write no line to the backend's log ([`test_setup.py`](../bench/conformance/test_setup.py)). Against the images built before the rule, it caught uvicorn's access log and Gin's `[GIN]` lines (our run, 2026-11-16). Gin's own test checks it too ([`server_test.go`](../backends/go/internal/ginserver/server_test.go)).
 - **Runs made before 2026-11-16** had a log line per request from Python and Gin.
-- **Runs made before 2026-12-17** left Go's collector unaware of the container's 512 MiB. Through the fake server, the Go servers were killed at it eight times, in the check of the workloads ([runner](runner.md#what-the-check-found)).
+- **Runs made before 2026-12-17** left Go's collector unaware of the container's 512 MiB. Through the fake server, the Go servers were killed at it eight times, in the check of the workloads ([runner](runner.md#what-the-check-found)). With the limit, at the same rates, they were still killed: Go kept its own memory lower, and memory it doesn't manage filled the rest ([runner](runner.md#gos-memory-limit-checked)).
 - **Runs made before 2026-12-15** left Python at Docker's open-files limit, 1,024 on the Mac. With about 1,800 slow streams open there, it failed 1,812 of 3,000 requests, and none with 65,536; Go served all 3,000 as it was (our runs, 2026-11-16, not saved as runs).
 
 ## Fairness sketches, on 2026-11-16

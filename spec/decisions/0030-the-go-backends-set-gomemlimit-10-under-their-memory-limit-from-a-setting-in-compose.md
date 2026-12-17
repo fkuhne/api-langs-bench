@@ -43,9 +43,9 @@ The Go backends run with `GOMEMLIMIT=460MiB`, 10% under their 512 MiB, set in Co
 
 ## Assumptions to verify
 
-- [ ] Each Go server runs with its limit at 460 MiB. To check from the runs' `go_memory_limit`, and by the next check's kills, or their absence.
-- [ ] With the limit, a Go server killed at 512 MiB in the check of 2026-12-17 isn't killed at the same rate. To check with those rates in this step.
-- [ ] Below their ceilings, the limit changes neither Go server's numbers: the collector works harder only near the limit.
+- [x] Each Go server runs with its limit at 460 MiB. To check from the runs' `go_memory_limit`, and by the next check's kills, or their absence. *2026-12-17: every Go run of the check below records `460MiB`. In its seven kills, the killed process held 411 to 459 MiB of anonymous memory, against 459 to 474 MiB without the limit (the VM's kernel log).*
+- [x] With the limit, a Go server killed at 512 MiB in the check of 2026-12-17 isn't killed at the same rate. To check with those rates in this step. *2026-12-17: it didn't hold. On the Mac, through the fake server, from commit `c80502a`, 7 of the 8 Go runs at those rates were still killed at 512 MiB: `net/http` at 7,250 and 8,000 `whole-20` requests a second, 4,000 `stream-20` and 1,000 `stream-long`; Gin at 7,250 and 8,000 `whole-20` and 1,000 `stream-long`. Gin at 4,000 `stream-20` fell behind instead. The runtime kept to its limit, so what filled the rest of the container was memory it doesn't manage: most likely the kernel's buffers for thousands of connections, unchecked. So the limit doesn't change how a Go server fails past its ceiling; it stays because the documentation names it ([runner](../../docs/runner.md#gos-memory-limit-checked)).*
+- [ ] Below their ceilings, the limit changes neither Go server's numbers: the collector works harder only near the limit. *2026-12-17: one run hints otherwise, and proves nothing. Gin was killed at 7,250 `whole-20` requests a second with the limit, while without it, in the check's pass, it served 7,500. To check with the first full run.*
 
 ## Sources
 
