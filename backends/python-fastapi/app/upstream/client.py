@@ -95,11 +95,17 @@ class OpenAICompatibleClient:
             async with self._client.stream("POST", self._url, json=body) as response:
                 if not response.is_success:
                     raise status_error(response.status_code, _json(await response.aread()))
-                async for line in response.aiter_lines():
+                lines = response.aiter_lines()
+                async for line in lines:
                     data = _data(line)
                     if data is None:
                         continue
                     if data == DONE:
+                        # HTTP/1.1 uses a connection again only once its answer is read to
+                        # the end, which comes just after [DONE]: httpx2 closes it otherwise.
+                        # The OpenAI SDK reads on too (contract/README.md#the-upstream).
+                        async for _ in lines:
+                            pass
                         break
                     chunk = _json(data)
                     if not isinstance(chunk, dict):

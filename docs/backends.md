@@ -277,8 +277,9 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
 | An idle connection is kept | 5 s, httpx2's default | 90 s, Go's default |
 | The timeout | `Timeout(LLM_TIMEOUT_SECONDS)`: httpx2 applies it to each wait | A timer the client starts again each time something arrives. Go's own `Client.Timeout` would bound the whole answer |
 | The stream is read | Line by line, with `aiter_lines`, each chunk parsed with `json.loads` | Line by line, with `bufio.Scanner`, each chunk decoded into a struct with `encoding/json` |
+| After `[DONE]` | Reads on to the body's end, as the OpenAI SDK does, so the connection goes back to the pool | Stops reading. The connection went back to the pool all the same, through the fake server |
 | A client that leaves | Closing the generator closes the response | The request's context ends, then the body is closed. Without the first, Go's client reads on for up to 50 ms |
-| Tests | 67, against httpx2's mock transport | 18, with 40 cases inside them, against a real server on a local socket |
+| Tests | 68, against httpx2's mock transport | 18, with 40 cases inside them, against a real server on a local socket |
 
 **Checked through the fake server, on 2026-11-10,** on the Mac named at the top of this page, each backend under 1 CPU and 512 MiB, with the fake server paced at 50 ms and 10 ms:
 
@@ -289,6 +290,12 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
 | Readiness | `{"status":"ok","checks":{"llm":"ok"}}` | The same | The same |
 
 - **The pool's default was 1,000 until 2026-12-15,** when it became 10,000: at 1,000, the pool, not the backend, would have held each backend to 1,000 streams through the fake server ([0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md)).
+- **Until 2026-12-17, Python opened a new connection for every stream,** against the contract's rule that a backend uses its connections again ([the contract](../contract/README.md#the-upstream)). It stopped reading at `[DONE]`, just before the body's end. httpx2 puts a connection back in its pool only when both sides of the exchange are done, and closes it otherwise (`_response_closed` in httpcore2 2.13.1's `_async/http11.py`, read in the backend's image). The OpenAI SDK reads on after `[DONE]`, "HTTP/1.1 needs the remaining body consumed for connection reuse" ([`_streaming.py`](https://github.com/openai/openai-python/blob/main/src/openai/_streaming.py), `AsyncStream`, read on 2026-12-17). Measured with 100 streams through the fake server, 10 at a time:
+  - before the fix, Python's network held 101 connections to the fake server in TIME-WAIT afterwards; Go `net/http` held 4 open ones and Gin 7, and none closed;
+  - after it, Python held 10 open ones, and none closed.
+
+  So every Python number for streams through the fake server before that day measured a new connection per stream too: plan step 2.4's, and the first three checks of 3.2's workloads. Through llama.cpp nothing changes, since it closes its connection after each stream anyway ([fake server](fake-server.md)).
+- **Why Go's client uses its connection again without reading past `[DONE]` is unchecked.** Go's documentation says closing a body reads the rest "asynchronously, up to a conservative limit" ([`Response.Body`](https://pkg.go.dev/net/http#Response), go1.27.5, read on 2026-12-17). But our client ends the request's context before it closes the body, which stops that read. More likely, the body's end arrived with `[DONE]`, and Go's reader saw it.
 - **The timeout doesn't cut a long stream,** in either language.
 - **Each backend closes the upstream's connection when its client leaves.** Gin's was seen about 13 ms later than the others', once. How fast each does it under load is plan step 3.3.
 

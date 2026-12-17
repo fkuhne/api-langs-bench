@@ -231,6 +231,34 @@ async def until_failure(
     raise AssertionError("the stream didn't fail")
 
 
+class Pieces(httpx2.AsyncByteStream):
+    """A stream's body, sent in pieces, that knows whether it was read to its end."""
+
+    def __init__(self, *pieces: str) -> None:
+        self._pieces = [piece.encode() for piece in pieces]
+        self.read_to_end = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for piece in self._pieces:
+            yield piece
+        self.read_to_end = True
+
+
+async def test_a_stream_is_read_to_its_end_after_done_so_its_connection_is_used_again() -> None:
+    # httpcore2 puts a connection back in the pool only when its answer was read to the end,
+    # and closes it otherwise. The end comes after [DONE]: here, a comment.
+    body = Pieces(STREAM, ": the end\n\n")
+
+    got = await parts(upstream(lambda _request: httpx2.Response(200, stream=body)))
+
+    assert got[-1] == StreamEnd(
+        model="fake-server",
+        finish_reason="stop",
+        usage=Usage(prompt_tokens=1, completion_tokens=2, total_tokens=3),
+    )
+    assert body.read_to_end
+
+
 class Breaking(httpx2.AsyncByteStream):
     """A stream's body that sends its start, then fails."""
 
