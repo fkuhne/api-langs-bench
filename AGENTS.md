@@ -47,7 +47,7 @@ Every command is a Docker command, the same in PowerShell, cmd and POSIX shells.
 - `docker compose run --rm fake-server-checks` runs the fake server's gates, the same as the Go backends'.
 - `docker compose run --rm bench-checks` runs the evaluation tool's gates, the same as the Python backend's.
 - `docker compose run --rm python-lock <folder>`, such as `bench`, rewrites a Python project's `uv.lock` after its dependencies change. Rebuild its checks afterwards, with `docker compose build <name>-checks`.
-- `docker compose run --rm go-mod tidy` does the same for the Go module, after a `require` line in `backends/go/go.mod` changes. Rebuild `go-checks` afterwards.
+- `docker compose run --rm go-mod tidy` does the same for the Go module, after a `require` line in `backends/go/go.mod` changes. Rebuild `go-checks` afterwards. `fake-server-mod tidy` does it for the fake server's module; rebuild `fake-server` and `fake-server-checks` afterwards.
 
 ## Conventions
 

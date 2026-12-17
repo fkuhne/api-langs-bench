@@ -223,7 +223,7 @@ The backend passes `fake_error` on like any other parameter, so the fake server 
 
 The fake server answers as llama.cpp's server does, so a backend calls it with the client it calls llama.cpp with ([0023](../spec/decisions/0023-the-fake-upstream-server-go-in-its-own-module-shaped-as-llama-cpps-chunks.md), [what llama.cpp sends](../docs/fake-server.md#what-llamacpp-sends)).
 
-- **`POST /v1/chat/completions`,** on port 8080. It reads `messages`, `stream`, `stream_options.include_usage`, `max_tokens` and `fake_error`, and ignores every other field, as llama.cpp ignores a parameter it doesn't know.
+- **`POST /v1/chat/completions`,** on port 8080. It reads `messages`, `stream`, `stream_options.include_usage`, `max_tokens` and `fake_error`, and ignores every other field, as llama.cpp ignores a parameter it doesn't know. One more, `fake_label`, changes nothing in the answer: it's written in the fake server's log line when the client leaves early, so the runner can match the line to its stream ([0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)).
 - **A stream** is `data:` lines of JSON, then `data: [DONE]`:
   1. a chunk whose delta is `{"role": "assistant", "content": null}`;
   2. a chunk for each token, whose delta is `{"reasoning_content": "…"}` for the reasoning, then `{"content": "…"}` for the answer;

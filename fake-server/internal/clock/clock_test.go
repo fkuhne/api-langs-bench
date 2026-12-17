@@ -49,3 +49,15 @@ func TestAnEndedContextEndsTheWait(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMonotonicClockMovesOnWithTime(t *testing.T) {
+	system := clock.System{}
+	first := system.Monotonic()
+
+	time.Sleep(5 * time.Millisecond)
+
+	second := system.Monotonic()
+	if first <= 0 || second-first < 5*time.Millisecond || second-first > time.Second {
+		t.Errorf("read %v, then %v after a 5 ms sleep", first, second)
+	}
+}

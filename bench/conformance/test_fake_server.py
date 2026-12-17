@@ -5,6 +5,7 @@ It's checked alone here, as a backend's client would call it. The backends reach
 step 2.2.
 """
 
+import json
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -222,15 +223,21 @@ def test_health_answers_as_llama_cpps(upstream: Upstream) -> None:
 
 def test_a_client_that_leaves_is_logged(upstream: Upstream) -> None:
     client = upstream.serve(PACED)
+    before = time.monotonic_ns()
 
     # The role and two tokens, then the client closes its connection.
-    streamed = completions(client, {"messages": HI}, chunks=3)
+    streamed = completions(client, {"messages": HI, "fake_label": "leaves-1"}, chunks=3)
 
     identifier = streamed.chunks[0].data["id"]
     deadline = time.monotonic() + 5
     while identifier not in (logs := upstream.logs()) and time.monotonic() < deadline:
         time.sleep(0.05)
+    after = time.monotonic_ns()
     lines = [line for line in logs.splitlines() if identifier in line]
     assert len(lines) == 1, logs
-    assert '"msg":"closed early"' in lines[0]
-    assert '"stream":true' in lines[0]
+    # Compose puts the container's name before each line.
+    logged = json.loads(lines[0][lines[0].index("{") :])
+    assert (logged["msg"], logged["stream"], logged["label"]) == ("closed early", True, "leaves-1")
+    # When it saw the client leave, on the monotonic clock every container on the machine
+    # shares, so the evaluation tool can time a leave from its own (spec/decisions/0031).
+    assert before < logged["monotonic_ns"] < after, (before, logged, after)

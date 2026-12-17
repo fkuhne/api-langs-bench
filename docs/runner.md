@@ -15,7 +15,7 @@ By default it runs every backend from both fakes, with every workload, three tim
 - `--rate 100` sends only that rate, in requests a second, in place of each workload's own, and searches no ceiling; it may be given more than once;
 - `--passes 1` runs everything once.
 
-Why it's built this way is in [0018](../spec/decisions/0018-the-first-runner-oha-as-the-load-generator-one-streamed-workload-and-runs-committed-as-json.md), [0020](../spec/decisions/0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md), [0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md), [0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md) and [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md). How streams behave and the resources a backend uses arrive later in Phase 3.
+Why it's built this way is in [0018](../spec/decisions/0018-the-first-runner-oha-as-the-load-generator-one-streamed-workload-and-runs-committed-as-json.md), [0020](../spec/decisions/0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md), [0026](../spec/decisions/0026-runs-against-the-local-upstreams-the-upstream-alone-as-the-baseline.md), [0027](../spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md) and [0028](../spec/decisions/0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md). How streams behave is in [Stream behaviour](#stream-behaviour); the resources a backend uses arrive later in Phase 3.
 
 To make numbers on a machine, see [Making the numbers](#making-the-numbers). The numbers made so far are [the upstreams' numbers](#the-upstreams-numbers-on-2026-11-16-on-a-core-i7-12850hx) and, before them, [the first numbers](#the-first-numbers-on-2026-11-10-on-a-core-i7-12850hx). This runner's check on the Mac is [here](#a-check-of-the-workloads-on-2026-12-17).
 
@@ -83,6 +83,45 @@ It's measured against the fakes' timetable, not against a run of the upstream al
 The ceiling is the highest rate served below the lowest not served. For example, a backend that serves up to 1,234 `stream-20` requests a second is served at 100 to 1,000 and not at 2,000. It's then sent 1,500 and 1,250, not served, then 1,125, 1,187 and 1,218, served. The gap, 1,218 to 1,250, is within 5%, so its ceiling is 1,218, after 10 runs ([`test_ceiling.py`](../bench/tests/test_ceiling.py)). The runner prints each ceiling as it's found, such as `pass 1, go-gin-fake, stream-20: ceiling 1218 requests a second`.
 
 A search's run is made like any other: a fresh container, 5 s of warm-up, 30 s measured, and its own file.
+
+## Stream behaviour
+
+Plan step 3.3 measures how a backend streams: the jitter it adds between tokens, whether it passes each token on at once or buffers them, and how fast a client's leaving stops the upstream (R9, [0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)). oha times each answer whole, never each event, so a probe of the evaluation tool's own does, beside oha's load.
+
+### A sketch, on 2026-12-17
+
+Before the probe was built, a sketch of it picked how. It's not a set of runs: nothing was saved in `runs/`.
+
+**How it was done:**
+- **The machine:** the development Mac named above, from 19:58 to 20:08 UTC. The load average was 2.5 to 4.6, from outside Docker.
+- **The services:** the fake server and the backends, started with `stream-20`'s pace, the backends through the fake server, with `BACKEND_CPUSET=2,3` and `HELPER_CPUSET=0,1`.
+- **The probe:** a Python script in the runner's image, on Compose's network. It sent 10 streams of 20 tokens a second for 20 s, each on a new HTTP/1.1 connection, and stamped each read with the monotonic clock. Its first second was left out as its warm-up, which leaves 190 streams a case.
+- **The load:** oha, started 5 s before the probe, in the same container, with the runner's flags.
+- **Leaving clients:** in a second set of cases, every stream left after its third token. The fake server's lines for answers closed early were then matched to the streams.
+- **The script wasn't kept;** the probe built from it replaces it.
+
+**What it measured**, with tokens due every 10 ms:
+- **Late:** a token's arrival after the request was sent, less its due time.
+- **Gaps:** the time between one token and the next.
+- **Joined:** the share of tokens that came in the same read as the one before.
+- **The leave columns:** how long after the probe closed its connection the fake server saw it, and the most tokens the fake made after the client's last.
+
+| Case | Late, median / p99 | Gaps, p1 to p99 | Joined | Leave seen after, median / p99 | More tokens, at most |
+|---|---|---|---|---|---|
+| The fake server alone, no load | 1.3 / 6.6 ms | 5.5 to 14.4 ms | 0.1% | 0.24 / 0.85 ms | 0 |
+| The fake server alone, at 2,000/s | 0.9 / 18.1 ms | 4.4 to 12.1 ms | 0.7% | 0.19 / 3.5 ms | 1 |
+| `net/http`, no load | 2.1 / 9.3 ms | 6.0 to 13.3 ms | 0.3% | 0.53 / 4.9 ms | 2 |
+| `net/http`, at 1,000/s | 1.0 / 5.7 ms | 6.5 to 13.4 ms | 0.1% | 0.17 / 17.6 ms | 6 |
+| Gin, no load | 2.2 / 5.1 ms | 8.1 to 11.8 ms | 0.1% | 0.37 / 2.7 ms | 1 |
+| Gin, at 1,000/s | 1.0 / 24.3 ms | 1.2 to 14.0 ms | 0.9% | 0.16 / 12.1 ms | 5 |
+| Python, no load | 4.0 / 22.4 ms | 1.5 to 15.9 ms | 0.2% | 1.08 / 4.8 ms | 2 |
+| Python, at 100/s | 1.9 / 63.6 ms | 4.5 to 12.6 ms | 0.0% | 0.28 / 1.1 ms, 184 of 190 matched | 0 |
+
+**What it showed:**
+- **No backend buffers by design.** Tokens joined about as often as from the fake server alone, and only after a late one.
+- **The Mac's timers set the spread of the gaps,** even from the fake server alone. The tails don't repeat: with oha sending the fake server alone 2,000 a second, four runs gave a p99 lateness of 7.8, 18.1, 40.5 and 3.4 ms. The medians stayed within 0.7 to 0.9 ms. Two of those runs had the probe in a container of its own, on core 3, away from oha and the fake server: it changed nothing that showed.
+- **Python's stalls show in its lateness.** At 100 a second, some streams' third token, due at 70 ms, came 74 to 177 ms late, and one request reached the fake server 160 ms after it was sent. Matching each leave to its log line by when its answer started then failed for 6 of 190 streams, so the probe labels each stream it will leave.
+- **The wall clock can't time a leave across containers.** The VM's wall clock stepped against the monotonic clock by 101 ms in Gin's run with no load, and by 115 ms in Python's, each during one probe stream. The monotonic clock is the same in every container: six containers, from two images, read it within 0.06 ms of each other.
 
 ## A run's file
 

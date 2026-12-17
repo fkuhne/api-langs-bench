@@ -227,13 +227,16 @@ func (s *Server) whole(ctx context.Context, w http.ResponseWriter, a answer) {
 }
 
 // left logs an answer its client left early: a stream closed before its end, or a request
-// that got no answer (R9).
+// that got no answer (R9). Its label and its monotonic time let the evaluation tool tell how
+// long after its client left the fake server saw it (spec/decisions/0031).
 func (s *Server) left(a answer, sent int) {
 	s.log.Info("closed early",
 		"id", a.id,
+		"label", a.label,
 		"stream", a.stream,
 		"tokens_sent", sent,
 		"after_ms", float64(s.clock.Now().Sub(a.start).Microseconds())/1000,
+		"monotonic_ns", s.clock.Monotonic().Nanoseconds(),
 	)
 }
 

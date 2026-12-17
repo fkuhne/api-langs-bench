@@ -21,6 +21,7 @@ type request struct {
 	} `json:"stream_options"`
 	MaxTokens json.RawMessage `json:"max_tokens"`
 	FakeError json.RawMessage `json:"fake_error"`
+	FakeLabel json.RawMessage `json:"fake_label"`
 }
 
 // plan is what one request gets: how many tokens, how it ends, and where it fails, if it does
@@ -34,6 +35,8 @@ type plan struct {
 	prompt       int
 	// The failure fake_error asks for, or nil.
 	failure *failure
+	// fake_label, written in the log line of an answer closed early; empty if it isn't text.
+	label string
 }
 
 // failure is what fake_error asks for: how it shows, and the token it takes the place of.
@@ -87,6 +90,8 @@ func (s *Server) plan(body []byte) (plan, error) {
 		answer:       s.settings.AnswerTokens,
 		finishReason: "stop",
 	}
+	// Anything but text is ignored, as an unknown parameter is.
+	_ = json.Unmarshal(r.FakeLabel, &p.label)
 	if limit, ok := whole(r.MaxTokens); ok && 1 <= limit && limit < int64(p.answer) {
 		p.answer, p.finishReason = int(limit), "length"
 	}

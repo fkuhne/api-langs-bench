@@ -424,6 +424,18 @@ services:
       - ./backends/go:/src
     entrypoint: ["go", "mod"]
 
+  # The fake server's module files, after a dependency changes:
+  #   docker compose run --rm fake-server-mod tidy
+  # Then `docker compose build fake-server fake-server-checks`.
+  fake-server-mod:
+    build:
+      context: fake-server
+      target: base
+    profiles: [tools]
+    volumes:
+      - ./fake-server:/src
+    entrypoint: ["go", "mod"]
+
 # Caches the gates keep between runs. `docker compose down --volumes` clears them.
 volumes:
   go-build-cache:

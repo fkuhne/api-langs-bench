@@ -60,6 +60,13 @@ func (c *manualClock) SleepUntil(ctx context.Context, deadline time.Time) error 
 	return nil
 }
 
+// Monotonic is the manual clock's time since a boot an hour before the epoch.
+func (c *manualClock) Monotonic() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now.Sub(epoch) + time.Hour
+}
+
 func (c *manualClock) waited() []time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -690,7 +697,7 @@ func TestAClientThatLeavesStopsItsStream(t *testing.T) {
 		}
 	}
 
-	response := f.post(ctx, `{`+question+`,"stream":true}`)
+	response := f.post(ctx, `{`+question+`,"stream":true,"fake_label":"probe-7"}`)
 
 	contents, _, _ := read(t, events(t, response.Body.String()))
 	if len(contents) != 2 {
@@ -699,6 +706,34 @@ func TestAClientThatLeavesStopsItsStream(t *testing.T) {
 	lines := closedEarly(t, f.log)
 	if len(lines) != 1 || lines[0]["tokens_sent"] != 2.0 || lines[0]["stream"] != true || lines[0]["after_ms"] != 120.0 {
 		t.Errorf("logged %v", lines)
+	}
+	// Its label, and when it was seen on the monotonic clock: 120 ms after the epoch.
+	if want := float64((time.Hour + 120*time.Millisecond).Nanoseconds()); len(lines) == 1 &&
+		(lines[0]["label"] != "probe-7" || lines[0]["monotonic_ns"] != want) {
+		t.Errorf("logged %v, want the label probe-7 at %v ns", lines[0], want)
+	}
+}
+
+func TestALabelThatIsntTextIsIgnored(t *testing.T) {
+	for _, label := range []string{`7`, `null`, `{"a":1}`} {
+		t.Run(label, func(t *testing.T) {
+			f := serverWith(t, paced(5))
+			ctx, leave := context.WithCancel(context.Background())
+			f.clock.onWait = func(number int) {
+				if number == 1 {
+					leave()
+				}
+			}
+
+			response := f.post(ctx, `{`+question+`,"stream":true,"fake_label":`+label+`}`)
+
+			if response.Code != http.StatusOK {
+				t.Errorf("got %d, want 200", response.Code)
+			}
+			if lines := closedEarly(t, f.log); len(lines) != 1 || lines[0]["label"] != "" {
+				t.Errorf("logged %v, want one line with no label", lines)
+			}
+		})
 	}
 }
 

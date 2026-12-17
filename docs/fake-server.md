@@ -14,12 +14,12 @@ It then answers on `127.0.0.1:8010`, and on Compose's network at `http://fake-se
 
 ## How it's built
 
-[`fake-server/`](../fake-server/) is a Go module of its own, with Go's standard library alone. It shares no code with the Go backends.
+[`fake-server/`](../fake-server/) is a Go module of its own. Its one dependency is [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys/unix), for the kernel's monotonic clock ([0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)). It shares no code with the Go backends. After a dependency changes, `docker compose run --rm fake-server-mod tidy` rewrites its `go.sum`.
 
 | Package | What |
 |---|---|
 | [`internal/chat`](../fake-server/internal/chat/) | The routes: a request's plan ([`plan.go`](../fake-server/internal/chat/plan.go)), llama.cpp's shapes ([`chunks.go`](../fake-server/internal/chat/chunks.go)), and the answer, token by token ([`server.go`](../fake-server/internal/chat/server.go)) |
-| [`internal/clock`](../fake-server/internal/clock/) | Go's monotonic clock, and a wait until a time |
+| [`internal/clock`](../fake-server/internal/clock/) | Go's monotonic clock, a wait until a time, and the kernel's `CLOCK_MONOTONIC` |
 | [`internal/settings`](../fake-server/internal/settings/), [`internal/tokens`](../fake-server/internal/tokens/) | The contract's `FAKE_*` settings and its token file |
 | [`internal/app`](../fake-server/internal/app/) | The start-up, the stop, and the `healthcheck` command Compose calls |
 
@@ -28,11 +28,14 @@ It then answers on `127.0.0.1:8010`, and on Compose's network at `http://fake-se
 - **A client that leaves** ends its answer at once, and one line is logged, as JSON:
 
   ```json
-  {"time":"2026-11-10T16:19:13.985130714Z","level":"INFO","msg":"closed early","id":"chatcmpl-00000000000000000000000000000005","stream":true,"tokens_sent":4,"after_ms":82.482}
+  {"time":"2026-12-17T20:32:10.984338601Z","level":"INFO","msg":"closed early","id":"chatcmpl-00000000000000000000000000000001","label":"probe-1","stream":true,"tokens_sent":4,"after_ms":83.368,"monotonic_ns":83521112757346}
   ```
+
+  - **`label`** is the request's `fake_label`, if it's text, or empty.
+  - **`monotonic_ns`** is when it saw the client leave, on the kernel's `CLOCK_MONOTONIC`. Every container on one machine reads the same clock, so the runner's probe can tell how long after it left the fake server saw it ([runner](runner.md#stream-behaviour)). The line's `time` is the wall clock, which the Mac's VM stepped by up to 115 ms ([0031](../spec/decisions/0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md)).
 - **A stop ends every open answer at once,** as if its client had left.
 - **No limit on its CPUs or memory** in Compose: it's a helper.
-- **Its gates** are `docker compose run --rm fake-server-checks`, the same as the Go backends' ([gates](gates.md)): 0 issues, and 97.7% coverage.
+- **Its gates** are `docker compose run --rm fake-server-checks`, the same as the Go backends' ([gates](gates.md)): 0 issues, and 97.4% coverage.
 
 **How close to llama.cpp's it is.** Two tests compare its stream and its whole answer with the capture below, kept in [`testdata/`](../fake-server/internal/chat/testdata/): the same events, each with the same fields, in the same order, with the same kind of value.
 
