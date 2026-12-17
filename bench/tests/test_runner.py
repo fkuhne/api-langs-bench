@@ -15,7 +15,7 @@ import pytest
 
 from bench import oha
 from bench.ceiling import served
-from bench.compose import Compose
+from bench.compose import LIMITS_FORMAT, Compose
 from bench.runner import (
     LoadError,
     Runner,
@@ -49,6 +49,8 @@ BACKEND = {
     "Ulimits": [{"Name": "nofile", "Hard": 65536, "Soft": 65536}],
 }
 HELPER = {"NanoCpus": 0, "Memory": 0, "CpusetCpus": "0,1", "Ulimits": None}
+# The settings a Go backend's runtime reads, as Compose gives them, cut down.
+GO_ENV = ["PATH=/usr/bin", "GOMEMLIMIT=460MiB"]
 # How the load generator's connections take their ports, as the runner's service sets it.
 NETWORK = {"tcp_tw_reuse": 1, "local_ports": [1024, 65535]}
 BACKEND_LIMITS = {
@@ -56,6 +58,7 @@ BACKEND_LIMITS = {
     "memory_bytes": 536870912,
     "cpuset": "2,3",
     "open_files": {"soft": 65536, "hard": 65536},
+    "go_memory_limit": "460MiB",
 }
 
 
@@ -82,7 +85,10 @@ class Docker:
         elif "inspect" in command:
             # The backends on their cores, with their limits; the helpers on theirs, without.
             helper = command[-1].startswith(("fake-server", "llama-cpp"))
-            out = json.dumps(HELPER if helper else BACKEND)
+            go = command[-1].startswith("go-")
+            out = json.dumps(
+                {"HostConfig": HELPER if helper else BACKEND, "Env": GO_ENV if go else None}
+            )
         elif "--quiet" in command:
             out = f"{command[-1]}-f198ed0e450c\n"
         elif "images" in command:
@@ -220,7 +226,13 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
     assert record["upstream"] == {
         "name": "fake-server",
         "image": "sha256:0b89",
-        "limits": {"cpus": 0, "memory_bytes": 0, "cpuset": "0,1", "open_files": None},
+        "limits": {
+            "cpus": 0,
+            "memory_bytes": 0,
+            "cpuset": "0,1",
+            "open_files": None,
+            "go_memory_limit": None,
+        },
         "stopped": None,
     }
     assert record["workload"] == alone.described()
@@ -277,7 +289,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 5,
+        "schema": 6,
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
@@ -352,7 +364,7 @@ def test_a_backend_killed_during_the_load_is_recorded_and_the_run_saved(
     assert record["upstream"]["stopped"] is None
     # Its limits were read while it ran, before it was asked whether it had stopped.
     inspected = [call[3] for call, _ in docker.calls if call[1] == "inspect"]
-    assert inspected == ["{{json .HostConfig}}"] * 2 + ["{{json .State}}"] * 2
+    assert inspected == [LIMITS_FORMAT] * 2 + ["{{json .State}}"] * 2
     assert ", THE BACKEND STOPPED (exit 137, out of memory);" in summary(path)
 
 

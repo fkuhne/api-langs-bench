@@ -60,10 +60,10 @@ Every command is a Docker command, the same in PowerShell, cmd and POSIX shells.
 - **Fair by construction:**
   - every backend is written as a competent engineer would, following its ecosystem's documented production set-up;
   - none is tuned alone;
-  - all run under the same limits: 1 CPU of time, 512 MiB and 65,536 open files, on cores of their own when the machine names them;
+  - all run under the same limits: 1 CPU of time, 512 MiB and 65,536 open files, on cores of their own when the machine names them; Go's collector is told 460 MiB;
   - one process per CPU of the limit, and no log line per request.
 
-  The rules are [0027](spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md)'s and [0029](spec/decisions/0029-every-backend-may-open-65-536-files-set-in-compose.md)'s.
+  The rules are [0027](spec/decisions/0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md)'s, [0029](spec/decisions/0029-every-backend-may-open-65-536-files-set-in-compose.md)'s and [0030](spec/decisions/0030-the-go-backends-set-gomemlimit-10-under-their-memory-limit-from-a-setting-in-compose.md)'s.
 - **The upstream is a setting,** the same for every backend, never a code path of its own ([0004](spec/decisions/0004-three-local-upstreams-llama-cpp-a-fake-server-and-an-in-process-fake.md)).
 - **Every helper is measured alone first,** to show it isn't the bottleneck: the fake server, the network emulator, PostgreSQL and the load generator ([0004](spec/decisions/0004-three-local-upstreams-llama-cpp-a-fake-server-and-an-in-process-fake.md)).
 - **Measurements:**

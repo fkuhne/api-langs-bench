@@ -39,8 +39,9 @@ RUNS_DIR = Path("/runs")
 # The version of a run's file. It changes when a field's meaning does. 3 names the upstream; 4 adds
 # the cores (spec/decisions/0027); 5 adds the files a container may open (spec/decisions/0029),
 # the workload in the name, where the rate came from, whether a container stopped, how the load
-# generator's connections take their ports, and how long the machine slept (spec/decisions/0028).
-SCHEMA = 5
+# generator's connections take their ports, and how long the machine slept (spec/decisions/0028);
+# 6 adds Go's memory limit (spec/decisions/0030).
+SCHEMA = 6
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.

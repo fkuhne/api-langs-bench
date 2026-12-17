@@ -50,3 +50,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0027](0027-fairness-1-cpu-and-512-mib-each-helpers-on-other-cores-production-set-ups-without-request-logs.md) | Fairness: 1 CPU and 512 MiB each, the helpers on other cores, and production set-ups without request logs | Accepted | 2026-11-16 |
 | [0028](0028-the-workloads-whole-streamed-and-long-streams-at-fixed-rates-and-a-ceiling-by-one-rule.md) | The workloads: whole, streamed and long streams at fixed rates, and a ceiling by one rule | Accepted | 2026-12-15 |
 | [0029](0029-every-backend-may-open-65-536-files-set-in-compose.md) | Every backend may open 65,536 files, set in Compose | Accepted | 2026-12-15 |
+| [0030](0030-the-go-backends-set-gomemlimit-10-under-their-memory-limit-from-a-setting-in-compose.md) | The Go backends set GOMEMLIMIT 10% under their memory limit, from a setting in Compose | Accepted | 2026-12-17 |

@@ -31,6 +31,12 @@ x-backend-environment: &backend-environment
   FAKE_FIRST_TOKEN_MS: ${FAKE_FIRST_TOKEN_MS:-0}
   FAKE_TOKEN_GAP_MS: ${FAKE_TOKEN_GAP_MS:-0}
 
+# The Go backends' settings: the contract's, and Go's soft memory limit, 10% under the container's,
+# as Go's GC guide advises for a web service in a container (spec/decisions/0030).
+x-go-environment: &go-environment
+  <<: *backend-environment
+  GOMEMLIMIT: ${GO_MEMORY_LIMIT:-460MiB}
+
 services:
   # The Python backend: FastAPI on uvicorn (spec/decisions/0014).
   python-fastapi:
@@ -67,7 +73,7 @@ services:
         SERVER: nethttp
       additional_contexts:
         contract: contract
-    environment: *backend-environment
+    environment: *go-environment
     cpus: ${BACKEND_CPUS:-1}
     mem_limit: ${BACKEND_MEMORY:-512m}
     cpuset: ${BACKEND_CPUSET:-}
@@ -95,7 +101,7 @@ services:
         SERVER: gin
       additional_contexts:
         contract: contract
-    environment: *backend-environment
+    environment: *go-environment
     cpus: ${BACKEND_CPUS:-1}
     mem_limit: ${BACKEND_MEMORY:-512m}
     cpuset: ${BACKEND_CPUSET:-}
@@ -332,6 +338,7 @@ services:
       LLAMA_CONTEXT_SIZE: ${LLAMA_CONTEXT_SIZE:-8192}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
+      GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
 
@@ -372,6 +379,7 @@ services:
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
+      GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
       BENCH_MACHINE: ${BENCH_MACHINE:-}

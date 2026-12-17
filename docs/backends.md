@@ -209,12 +209,14 @@ Each backend runs in its ecosystem's documented production set-up, with one rule
 | **No log line per request** | `--no-access-log` | Writes none | `gin.New()` with `gin.Recovery()`, not `gin.Default()`, whose logger writes one even in release mode |
 | **Release mode** | uvicorn has none | Has none | `GIN_MODE=release` |
 | **Limits** | 1 CPU of time and 512 MiB, on cores of its own when the machine names them ([runner](runner.md#what-a-run-is)) | The same | The same |
+| **Go's memory limit:** 460 MiB, 10% under the container's, set in Compose ([0030](../spec/decisions/0030-the-go-backends-set-gomemlimit-10-under-their-memory-limit-from-a-setting-in-compose.md)) | Python's runtime has none: its collector starts on counts of allocations ([`gc`](https://docs.python.org/3/library/gc.html)) | `GOMEMLIMIT=460MiB`, as [Go's GC guide](https://go.dev/doc/gc-guide) advises for "a web service into containers with a fixed amount of available memory", with "5-10% of headroom". It's soft: near it, the collector runs more often | As `net/http` |
 | **Open files:** 65,536, soft and hard, set in Compose ([0029](../spec/decisions/0029-every-backend-may-open-65-536-files-set-in-compose.md)) | uvicorn would have Docker's default: 1,024 on the Mac. uvicorn's [settings](https://github.com/encode/uvicorn/blob/0.54.0/docs/settings.md) don't mention it | Go raises its own soft limit to the hard one at start-up ([Go 1.19's notes](https://go.dev/doc/go1.19)), so it starts at 65,536 too | As `net/http` |
 
-- **Nothing else is tuned:** no setting for the garbage collector, buffers or threads that the documentation doesn't name for production.
+- **Nothing else is tuned:** no setting for the garbage collector, buffers or threads that the documentation doesn't name for production. Go's memory limit is one the documentation names.
 - **Warnings and errors are still logged,** to stdout.
 - **The conformance suite checks the log rule for every backend,** from each upstream: four requests, whole and streamed, write no line to the backend's log ([`test_setup.py`](../bench/conformance/test_setup.py)). Against the images built before the rule, it caught uvicorn's access log and Gin's `[GIN]` lines (our run, 2026-11-16). Gin's own test checks it too ([`server_test.go`](../backends/go/internal/ginserver/server_test.go)).
 - **Runs made before 2026-11-16** had a log line per request from Python and Gin.
+- **Runs made before 2026-12-17** left Go's collector unaware of the container's 512 MiB. Through the fake server, the Go servers were killed at it eight times, in the check of the workloads ([runner](runner.md#what-the-check-found)).
 - **Runs made before 2026-12-15** left Python at Docker's open-files limit, 1,024 on the Mac. With about 1,800 slow streams open there, it failed 1,812 of 3,000 requests, and none with 65,536; Go served all 3,000 as it was (our runs, 2026-11-16, not saved as runs).
 
 ## Fairness sketches, on 2026-11-16

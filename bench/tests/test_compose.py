@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from bench.compose import DOCKER, Compose, ComposeError, State, _run
+from bench.compose import DOCKER, LIMITS_FORMAT, Compose, ComposeError, State, _run
 
 BASE = [DOCKER, "compose", "--project-directory", "/repo"]
 
@@ -55,13 +55,16 @@ def test_a_fresh_start_makes_the_container_again() -> None:
     assert docker.calls[0][0][-2:] == ["--force-recreate", "go-gin"]
 
 
-def host_config(**fields: object) -> str:
-    """Docker's account of a container's limits, as `docker inspect` gives it, cut down."""
-    return json.dumps({"NanoCpus": 0, "Memory": 0, "CpusetCpus": "", "Ulimits": None} | fields)
+def host_config(env: list[str] | None = None, **fields: object) -> str:
+    """Docker's account of a container's limits and settings, as `docker inspect` gives it, cut
+    down."""
+    held = {"NanoCpus": 0, "Memory": 0, "CpusetCpus": "", "Ulimits": None} | fields
+    return json.dumps({"HostConfig": held, "Env": env})
 
 
 def test_limits_are_what_docker_holds_the_container_to() -> None:
     held = host_config(
+        ["PATH=/usr/bin", "GOMEMLIMIT=460MiB", "LLM_BASE_URL=http://fake-server:8080/v1?a=b"],
         NanoCpus=1_000_000_000,
         Memory=536870912,
         CpusetCpus="2,3",
@@ -77,15 +80,13 @@ def test_limits_are_what_docker_holds_the_container_to() -> None:
         "memory_bytes": 536870912,
         "cpuset": "2,3",
         "open_files": {"soft": 1024, "hard": 65536},
+        "go_memory_limit": "460MiB",
     }
     assert docker.calls[0][0] == [*BASE, "ps", "--quiet", "go-gin"]
-    assert docker.calls[1][0] == [
-        *(DOCKER, "inspect", "--format", "{{json .HostConfig}}"),
-        "f198ed0e450c",
-    ]
+    assert docker.calls[1][0] == [DOCKER, "inspect", "--format", LIMITS_FORMAT, "f198ed0e450c"]
 
 
-def test_a_container_with_docker_s_defaults_has_no_cpuset_and_no_open_files() -> None:
+def test_a_container_with_docker_s_defaults_has_no_cpuset_no_open_files_and_no_go_limit() -> None:
     docker = Docker((0, "f198ed0e450c\n", ""), (0, host_config(), ""))
 
     assert compose(docker).limits("fake-server") == {
@@ -93,6 +94,7 @@ def test_a_container_with_docker_s_defaults_has_no_cpuset_and_no_open_files() ->
         "memory_bytes": 0,
         "cpuset": None,
         "open_files": None,
+        "go_memory_limit": None,
     }
 
 

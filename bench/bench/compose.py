@@ -19,6 +19,9 @@ DOCKER = "/usr/local/bin/docker"
 PROJECT_DIR = Path("/repo")
 # How long Compose waits for a backend to become healthy, in seconds.
 WAIT_TIMEOUT_S = 60
+# What `docker inspect` gives of a container for its limits: Docker's own hold on it, and the
+# settings its runtime reads.
+LIMITS_FORMAT = '{"HostConfig": {{json .HostConfig}}, "Env": {{json .Config.Env}}}'
 
 type Run = Callable[[Sequence[str], Mapping[str, str]], subprocess.CompletedProcess[str]]
 
@@ -119,20 +122,24 @@ class Compose:
         """The limits Docker holds `service`'s one container to: its CPUs and memory, 0 for none;
         the cores it may run on, None when it isn't pinned (spec/decisions/0027); and the files it
         may open, soft and hard, None when it takes what Docker's daemon gives
-        (spec/decisions/0029)."""
+        (spec/decisions/0029). And Go's soft memory limit, `GOMEMLIMIT`, as the container's
+        settings give it, None without one (spec/decisions/0030)."""
         containers = self._output("ps", "--quiet", service).split()
         if len(containers) != 1:
             raise ComposeError(f"{service} has {len(containers)} containers running, not one")
         inspected = json.loads(
-            self._capture([DOCKER, "inspect", "--format", "{{json .HostConfig}}", *containers])
+            self._capture([DOCKER, "inspect", "--format", LIMITS_FORMAT, *containers])
         )
-        ulimits = {limit["Name"]: limit for limit in inspected.get("Ulimits") or []}
+        held = inspected["HostConfig"]
+        ulimits = {limit["Name"]: limit for limit in held.get("Ulimits") or []}
         files = ulimits.get("nofile")
+        settings = dict(setting.split("=", 1) for setting in inspected["Env"] or [])
         return {
-            "cpus": inspected["NanoCpus"] / 1e9,
-            "memory_bytes": inspected["Memory"],
-            "cpuset": inspected["CpusetCpus"] or None,
+            "cpus": held["NanoCpus"] / 1e9,
+            "memory_bytes": held["Memory"],
+            "cpuset": held["CpusetCpus"] or None,
             "open_files": files and {"soft": files["Soft"], "hard": files["Hard"]},
+            "go_memory_limit": settings.get("GOMEMLIMIT"),
         }
 
     def stopped(self, service: str) -> dict[str, Any] | None:
