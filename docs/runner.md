@@ -126,6 +126,46 @@ Plan step 3.3 measures how a backend streams: the jitter it adds between tokens,
 
 **What it adds to a run's file:** about 4 KB, of which the histogram is 2 KB. A file of `stream-20` was 10.1 KB in a smoke run, against 3.4 to 6.8 kB before.
 
+### The check, on 2026-12-17
+
+One pass of the streamed workloads with the probe, on the development Mac named above, from commit `d763e2a`:
+
+```text
+BACKEND_CPUSET=2,3 HELPER_CPUSET=0,1 caffeinate -i -s docker compose run --rm runner --passes 1 --workload stream-20 --workload stream-long
+```
+
+**The runs:** 125, from `runs/20261217T230302Z-python-fastapi-fake-stream-20-100rps.json` to `runs/20261218T004459Z-fake-server-alone-stream-long-812rps.json`, from 23:03:02 to 00:44:59 UTC, 2,192,071 bytes. None was slept through.
+
+**How the Mac was:**
+- **On battery** at the start, at 77%.
+- **Without `caffeinate` for a few minutes** after 23:07, when the shell that started the run ended. The runner went on in its container.
+
+**Leaving clients, through the fake server,** at the rates each target served:
+
+| Target | Seen after, median | Seen after, p99 | Not stopped, of 150 | Most tokens past the client's last |
+|---|---|---|---|---|
+| The fake server alone | 0.12 to 0.42 ms | 0.61 to 9.2 ms | 0 | 3 |
+| `net/http` | 0.17 to 0.57 ms | 0.89 to 23.9 ms | 0 | 4 |
+| Gin | 0.19 to 0.48 ms | 0.90 to 103 ms | 0, but 23 at `stream-20`'s 1,000/s | 15 |
+| Python, `stream-20` at 100 and 200/s | 0.74 and 0.86 ms | 119 and 102 ms | 15 and 6 | 15 and 14 |
+
+Through the fake server, Python served no rate of `stream-long`. There, the fake server saw its clients leave 338 to 541 ms after they had, at the median, and made up to 240 more tokens.
+
+**The gaps between tokens,** at `stream-20` through the fake server, at the rates served up to 1,000/s:
+
+| Target | Gap p50 | Gap p99 |
+|---|---|---|
+| The fake server alone | 9.98 to 10.01 ms | 11.4 to 18.3 ms |
+| `net/http` | 9.99 to 10.06 ms | 11.2 to 12.6 ms |
+| Gin | 9.60 to 10.07 ms | 11.3 to 58.3 ms |
+| Python, 100 and 200/s | 9.95 ms | 31.0 and 21.7 ms |
+
+**What the check found:**
+- **Go passes on a leave within a millisecond** at the median, as fast as the fake server sees its own clients leave. Its tail grows near its ceiling.
+- **Python leaves some streams running.** At 100/s, 15 of its 150 leaving streams were read to their end, and others stopped up to 119 ms late.
+- **The joined share can't see buffering.** It read 0.0 in every run, even where the median gap was 0.02 ms, with tokens piling up. httpx2 hands the probe one piece for each HTTP chunk, not for each read from the socket, and every backend writes each event as a chunk of its own. The sketch read the socket itself. Each run's histogram still counts the gaps under 1 ms.
+- **The ceilings moved both ways** against the pass before the probe. `net/http` from its in-process fake fell from 3,500 to 968 at `stream-20`, and through the fake server rose from 1,937 to 2,500. The runs that fell had a token's p99 lateness of seconds at single rates, during the minutes without `caffeinate`. Whether the probe's 10 a second moves a ceiling isn't settled by one pass on this Mac.
+
 ### A sketch, on 2026-12-17
 
 Before the probe was built, a sketch of it picked how. It's not a set of runs: nothing was saved in `runs/`.

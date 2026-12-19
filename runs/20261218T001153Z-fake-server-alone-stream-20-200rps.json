@@ -1,0 +1,349 @@
+{
+  "schema": 7,
+  "id": "20261218T001153Z-fake-server-alone-stream-20-200rps",
+  "started_at": "2026-12-18T00:11:53Z",
+  "pass": 1,
+  "rate_from": "workload",
+  "asleep_s": 0.0,
+  "target": "fake-server-alone",
+  "backend": null,
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:636df67e60d83214bd16b11b4d4e74cebea6520544741cd8d5db5bcf0a09ee99",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null,
+      "go_memory_limit": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-20",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "body": {
+      "max_tokens": 20,
+      "model": "local",
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    "rate_per_s": 200,
+    "duration_s": 30,
+    "warmup_s": 5,
+    "connections": 248,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "190",
+      "--latency-correction",
+      "-c",
+      "236",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"max_tokens\": 20, \"model\": \"local\", \"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+      "http://fake-server:8080/v1/chat/completions"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "d763e2a67e0b596e86eedfdb4e8c77365e9b161e",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 3.441,
+      "p99_late_ms": 5.147
+    }
+  },
+  "warmup": {
+    "requests": 1000
+  },
+  "results": {
+    "requests": 5700,
+    "requests_due": 5700,
+    "rate_per_s": 190.0,
+    "rate_kept": true,
+    "statuses": {
+      "200": 5700
+    },
+    "errors": {},
+    "size_bytes": 33367800,
+    "answer_bytes": 5854,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.052,
+      "mean": 240.822,
+      "p50": 240.787,
+      "p95": 241.592,
+      "p99": 241.917,
+      "max": 248.583
+    },
+    "first_byte_ms": {
+      "p50": 50.775,
+      "p95": 51.559,
+      "p99": 51.817
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.236450077,
+      "slowest": 0.248583204,
+      "fastest": 0.240051813,
+      "average": 0.24082152750912256,
+      "requestsPerSec": 188.51419348119262,
+      "totalData": 33367800,
+      "sizePerRequest": 5854,
+      "sizePerSec": 1103562.0886389017
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 188.51419348119262,
+      "latency_ms": {
+        "min": 240.052,
+        "mean": 240.822,
+        "p50": 240.787,
+        "p95": 241.592,
+        "p99": 241.917,
+        "max": 248.583
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240051813": 1,
+      "0.2409049521": 3291,
+      "0.2417580912": 2313,
+      "0.2426112303": 71,
+      "0.2434643694": 13,
+      "0.2443175085": 3,
+      "0.2451706476": 4,
+      "0.2460237867": 1,
+      "0.2468769258": 0,
+      "0.2477300649": 0,
+      "0.248583204": 3
+    },
+    "latencyPercentiles": {
+      "p10": 0.240212925,
+      "p25": 0.240420466,
+      "p50": 0.240786667,
+      "p75": 0.241171419,
+      "p90": 0.241451618,
+      "p95": 0.241592309,
+      "p99": 0.241917188,
+      "p99.9": 0.2447856,
+      "p99.99": 0.248583204
+    },
+    "firstByteHistogram": {
+      "0.050047671": 1,
+      "0.0508639372": 3150,
+      "0.0516802034": 2429,
+      "0.052496469600000005": 103,
+      "0.053312735800000004": 8,
+      "0.054129002": 3,
+      "0.0549452682": 1,
+      "0.0557615344": 1,
+      "0.056577800600000006": 1,
+      "0.057394066800000004": 2,
+      "0.058210333": 1
+    },
+    "firstBytePercentiles": {
+      "p10": 0.05020207,
+      "p25": 0.050408061,
+      "p50": 0.050775476,
+      "p75": 0.05115247,
+      "p90": 0.051410858,
+      "p95": 0.051558522,
+      "p99": 0.051817401,
+      "p99.9": 0.054191714,
+      "p99.99": 0.058210333
+    },
+    "rps": {
+      "mean": 189.12662508027455,
+      "stddev": 32.17741640326023,
+      "max": 423.0509461217627,
+      "min": 4.109491955755796,
+      "percentiles": {
+        "p10": 148.50204502166673,
+        "p25": 165.13332121249104,
+        "p50": 187.18333259708305,
+        "p75": 212.6385778902041,
+        "p90": 228.08637357262364,
+        "p95": 238.52973135950447,
+        "p99": 257.60119959726086,
+        "p99.9": 366.03882061316125,
+        "p99.99": 423.0509461217627
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.0002311635847457627,
+        "fastest": 4.0602e-05,
+        "slowest": 0.008013691
+      },
+      "DNSLookup": {
+        "average": 1.4873004237288143e-05,
+        "fastest": 3.015e-06,
+        "slowest": 0.000167347
+      },
+      "firstByte": {
+        "average": 0.05080783332350882,
+        "fastest": 0.050047671,
+        "slowest": 0.058210333
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 5700
+    },
+    "errorDistribution": {}
+  },
+  "stream": {
+    "rate_per_s": 10,
+    "leave_after": 3,
+    "streams": 300,
+    "failed": 0,
+    "timed": {
+      "streams": 150,
+      "gaps": 2850,
+      "gap_ms": {
+        "p50": 10.012,
+        "p90": 10.852,
+        "p99": 11.432,
+        "p99.9": 12.379,
+        "max": 12.901
+      },
+      "lateness_ms": {
+        "min": 0.147,
+        "p50": 0.939,
+        "p90": 1.641,
+        "p99": 2.37,
+        "p99.9": 3.694,
+        "max": 3.973
+      },
+      "end_ms": {
+        "p50": 240.932,
+        "p90": 241.623,
+        "p99": 243.417,
+        "p99.9": 243.763,
+        "max": 243.763
+      },
+      "joined": 0.0,
+      "gap_histogram": {
+        "bin_ms": 0.1,
+        "counts": {
+          "68": 1,
+          "71": 1,
+          "79": 1,
+          "80": 3,
+          "83": 6,
+          "84": 7,
+          "85": 17,
+          "86": 36,
+          "87": 43,
+          "88": 52,
+          "89": 73,
+          "90": 77,
+          "91": 65,
+          "92": 88,
+          "93": 113,
+          "94": 91,
+          "95": 108,
+          "96": 139,
+          "97": 128,
+          "98": 155,
+          "99": 202,
+          "100": 196,
+          "101": 162,
+          "102": 142,
+          "103": 150,
+          "104": 117,
+          "105": 125,
+          "106": 126,
+          "107": 85,
+          "108": 97,
+          "109": 71,
+          "110": 44,
+          "111": 41,
+          "112": 34,
+          "113": 14,
+          "114": 23,
+          "115": 6,
+          "116": 5,
+          "117": 2,
+          "119": 1,
+          "123": 1,
+          "128": 1,
+          "129": 1
+        }
+      }
+    },
+    "leaves": {
+      "left": 150,
+      "seen": 150,
+      "not_stopped": 0,
+      "stop_ms": {
+        "p50": 0.142,
+        "p90": 0.24,
+        "p99": 0.607,
+        "p99.9": 1.724,
+        "max": 1.724
+      },
+      "tokens_after": {
+        "max": 0
+      }
+    }
+  }
+}
