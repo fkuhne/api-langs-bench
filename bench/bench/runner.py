@@ -44,8 +44,8 @@ RUNS_DIR = Path("/runs")
 # the workload in the name, where the rate came from, whether a container stopped, how the load
 # generator's connections take their ports, and how long the machine slept (spec/decisions/0028);
 # 6 adds Go's memory limit (spec/decisions/0030); 7 adds what the probe saw of the streams
-# (spec/decisions/0031).
-SCHEMA = 7
+# (spec/decisions/0031); 8 counts a token as joined by a gap under 1 ms (spec/decisions/0032).
+SCHEMA = 8
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.

@@ -337,7 +337,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 7,
+        "schema": 8,
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,

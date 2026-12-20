@@ -271,8 +271,8 @@ def timed(sent_ms: float, *at_ms: float, reads: Sequence[int] = ()) -> Stream:
 def test_the_gaps_lateness_and_joined_tokens_are_summed_up() -> None:
     streams = [
         timed(0, 51, 61, 71.05),
-        # Its last two tokens came in one read.
-        timed(100, 152, 172, 172, reads=(1, 2, 2)),
+        # Its last two tokens came together, in two reads: a gap under 1 ms joins them.
+        timed(100, 152, 172, 172.9),
         Stream("probe-left", True, 200 * MS, 200, ((250 * MS, 1),) * 3, left=251 * MS),
         Stream("probe-failed", False, 300 * MS, 500),
     ]
@@ -286,7 +286,7 @@ def test_the_gaps_lateness_and_joined_tokens_are_summed_up() -> None:
     assert timing["gap_ms"] == {"p50": 10.0, "p90": 20.0, "p99": 20.0, "p99.9": 20.0, "max": 20.0}
     assert (timing["lateness_ms"]["min"], timing["lateness_ms"]["max"]) == (1.0, 12.0)
     assert timing["end_ms"]["p50"] == 71.05
-    assert timing["gap_histogram"] == {"bin_ms": BIN_MS, "counts": {"0": 1, "100": 2, "200": 1}}
+    assert timing["gap_histogram"] == {"bin_ms": BIN_MS, "counts": {"9": 1, "100": 2, "200": 1}}
 
 
 def test_each_leave_is_timed_from_the_fake_servers_close() -> None:

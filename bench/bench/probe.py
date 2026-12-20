@@ -1,11 +1,11 @@
 """The probe: a sample of streams, sent beside the load generator's, each event timed as it
-arrives (spec/decisions/0031).
+arrives (spec/decisions/0031, spec/decisions/0032).
 
 It sends `RATE` streams a second, each on a new connection, and stamps each read with the
 monotonic clock. Through the fake server, every other stream leaves after `LEAVE_AFTER` tokens,
 labelled, and the fake server's log tells, on the same clock, when it saw each one leave
 (docs/fake-server.md). What it saw is summed up for the run's file: the gaps between tokens,
-each token's lateness against the fakes' timetable, the tokens that came joined in one read, and
+each token's lateness against the fakes' timetable, the tokens that came joined, and
 how long each leave took to reach the upstream.
 """
 
@@ -31,6 +31,10 @@ LEAVE_AFTER = 3
 # The width of the histogram's bins of gaps: 0.1 ms, counted in nanoseconds so no gap falls in
 # the wrong bin by a float's rounding.
 BIN_NS = 100_000
+# A token closer than this to the one before came joined with it: a tenth of the fakes' gap. httpx2
+# yields one piece per HTTP chunk, not per read from the socket, and a backend writes each event
+# as its own chunk, so a read can't tell (spec/decisions/0032).
+JOINED_NS = 1_000_000
 BIN_MS = BIN_NS / 1e6
 
 _PERCENTILES = (50, 90, 99, 99.9)
@@ -271,12 +275,12 @@ def summary(
     lateness, ends = [], []
     joined = 0
     for stream in whole:
-        for index, (at, read) in enumerate(stream.tokens):
+        for index, (at, _) in enumerate(stream.tokens):
             lateness.append((at - stream.sent) / 1e6 - (first_token_ms + index * token_gap_ms))
             if index:
-                before, read_before = stream.tokens[index - 1]
-                gaps_ns.append(at - before)
-                joined += read == read_before
+                gap = at - stream.tokens[index - 1][0]
+                gaps_ns.append(gap)
+                joined += gap < JOINED_NS
         ends.append((stream.done or 0) - stream.sent)
     gaps = [gap / 1e6 for gap in gaps_ns]
     bins: dict[str, int] = {}

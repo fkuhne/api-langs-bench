@@ -1,6 +1,6 @@
 # 0031. Stream behaviour: a probe of our own rides on every streamed run, and leaves are timed on the monotonic clock
 
-- Status: Accepted
+- Status: Accepted; its joined token superseded by [0032](0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)
 - Date: 2026-12-17
 
 ## Context
@@ -121,3 +121,7 @@ A probe of our own, in Python in the evaluation tool, times each event of a samp
 - [k6's extensions](https://grafana.com/docs/k6/latest/extensions/explore/) and [xk6-sse](https://github.com/phymbert/xk6-sse), read 2026-12-17.
 - [`time_namespaces(7)`](https://man7.org/linux/man-pages/man7/time_namespaces.7.html), man-pages 6.20; [Python's `time`](https://docs.python.org/3/library/time.html), 3.15.3; both read 2026-12-17.
 - `go doc log/slog.JSONHandler.Handle` and `go doc syscall`, go1.27.3; `golang.org/x/sys` v0.51.0, released 2026-12-02 (`go list -m -json`).
+
+## Why it was superseded, in part
+
+Its joined token, one that came in the same read as the one before, can't be seen through httpx2, which yields a piece for each HTTP chunk. [0032](0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md) counts a gap under 1 ms instead.

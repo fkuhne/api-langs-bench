@@ -116,7 +116,7 @@ Plan step 3.3 measures how a backend streams: the jitter it adds between tokens,
 | `timed.gap_ms` | The time between one token and the next, one per token after the first, pooled over the streams: vLLM's inter-token latency. p50, p90, p99, p99.9 and the maximum |
 | `timed.lateness_ms` | Each token's arrival after its request went, less its due time, as in the conformance suite's pace rule. The minimum too: a token early by the timetable is below 0 |
 | `timed.end_ms` | When each stream's `done` came, after its request went, to compare with oha's latency |
-| `timed.joined` | The share of tokens that came in the same read as the one before: a backend that buffers, or one that fell behind and caught up |
+| `timed.joined` | The share of tokens that came less than 1 ms after the one before, a tenth of the fakes' gap ([0032](../spec/decisions/0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)): a backend that buffers, or one that fell behind and caught up |
 | `timed.gap_histogram` | Every gap, counted in bins of 0.1 ms: bin 100 holds the gaps from 10.0 ms to just under 10.1 |
 | `leaves.left`, `leaves.seen`, `leaves.not_stopped` | Through the fake server: the streams that left, those whose leave its log shows, and those it never saw, which its backend read to the end |
 | `leaves.stop_ms` | How long after the client closed its connection the fake server saw it leave |
@@ -163,7 +163,7 @@ Through the fake server, Python served no rate of `stream-long`. There, the fake
 **What the check found:**
 - **Go passes on a leave within a millisecond** at the median, as fast as the fake server sees its own clients leave. Its tail grows near its ceiling.
 - **Python leaves some streams running.** At 100/s, 15 of its 150 leaving streams were read to their end, and others stopped up to 119 ms late.
-- **The joined share can't see buffering.** It read 0.0 in every run, even where the median gap was 0.02 ms, with tokens piling up. httpx2 hands the probe one piece for each HTTP chunk, not for each read from the socket, and every backend writes each event as a chunk of its own. The sketch read the socket itself. Each run's histogram still counts the gaps under 1 ms.
+- **The joined share can't see buffering.** It read 0.0 in every run, even where the median gap was 0.02 ms, with tokens piling up. httpx2 hands the probe one piece for each HTTP chunk, not for each read from the socket, and every backend writes each event as a chunk of its own. The sketch read the socket itself. So a token now counts as joined when it comes less than 1 ms after the one before ([0032](../spec/decisions/0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)). Read that way from each run's histogram, tokens pile up as a target nears its ceiling. Through the fake server at `stream-20`, Gin joined 0.2% of its tokens at 100 and 200/s, 2.4% at 500/s and 27% at 1,000/s, where the fake server alone joined 1.7%. `net/http` stayed at 0 to 0.04% up to 1,000/s, and 7.7% at 2,000/s. Python joined 0.3% or less, and none past its ceiling: its tokens come late, but spaced.
 - **The ceilings moved both ways** against the pass before the probe. `net/http` from its in-process fake fell from 3,500 to 968 at `stream-20`, and through the fake server rose from 1,937 to 2,500. The runs that fell had a token's p99 lateness of seconds at single rates, during the minutes without `caffeinate`. Whether the probe's 10 a second moves a ceiling isn't settled by one pass on this Mac.
 
 ### A sketch, on 2026-12-17
@@ -207,7 +207,7 @@ Before the probe was built, a sketch of it picked how. It's not a set of runs: n
 
 | Field | What |
 |---|---|
-| `schema` | 7. Runs made before 2026-12-17's probe are 6: without `stream`, and oha sent the whole rate. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
+| `schema` | 8. Runs made before 2026-12-20 are 7: their `timed.joined` counts tokens in the same read, which reads 0 ([0032](../spec/decisions/0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)); their histograms give the gaps under 1 ms. Runs made before 2026-12-17's probe are 6: without `stream`, and oha sent the whole rate. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
 | `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default; and `go_memory_limit`, Go's soft memory limit from the container's settings, such as `460MiB`, null for any other backend. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
@@ -274,7 +274,7 @@ In a streamed workload, a third table gives what [the probe](#stream-behaviour) 
 |---|---|
 | Gap p50, p99, p99.9, ms | The time between one token and the next, due every 10 ms: the jitter, with the upstream alone's row as what the backend's is read against |
 | Late p50, p99, ms | How late each token came, against the fakes' timetable, from when its request went |
-| Joined, % | The share of tokens that came in the same read as the one before: a backend that buffers |
+| Joined, % | The share of tokens that came less than 1 ms after the one before: a backend that buffers, or one that fell behind and caught up |
 | Leave seen p50, p99, ms | Through the fake server: how long after a client left the fake server saw it |
 | Not stopped | Leaves the fake server never saw, over all the passes: their backend read the answer to its end |
 | Most tokens past the client's last | The most tokens the fake server had sent past the client's last token when it saw the client leave, over all the passes |
