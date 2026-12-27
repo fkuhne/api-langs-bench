@@ -118,6 +118,22 @@ class Compose:
             raise ComposeError(f"{service} has {len(images)} containers, not one")
         return str(images[0]["ID"])
 
+    def create(self, service: str, settings: Mapping[str, str]) -> None:
+        """Makes `service`'s container anew with `settings`, and doesn't start it."""
+        result = self._run(
+            [*self._command, "create", "--no-build", "--force-recreate", service],
+            self._environment | dict(settings),
+        )
+        if result.returncode != 0:
+            raise ComposeError(f"{service}'s container wasn't made: {result.stderr}")
+
+    def container(self, service: str) -> str:
+        """The ID of `service`'s one container, running or not."""
+        containers = self._output("ps", "--all", "--quiet", service).split()
+        if len(containers) != 1:
+            raise ComposeError(f"{service} has {len(containers)} containers, not one")
+        return containers[0]
+
     def limits(self, service: str) -> dict[str, Any]:
         """The limits Docker holds `service`'s one container to: its CPUs and memory, 0 for none;
         the cores it may run on, None when it isn't pinned (spec/decisions/0027); and the files it
@@ -145,11 +161,9 @@ class Compose:
     def stopped(self, service: str) -> dict[str, Any] | None:
         """None while `service`'s one container runs. Once it has stopped, its exit code, and
         whether the kernel killed it for going past its memory limit."""
-        containers = self._output("ps", "--all", "--quiet", service).split()
-        if len(containers) != 1:
-            raise ComposeError(f"{service} has {len(containers)} containers, not one")
+        container = self.container(service)
         state = json.loads(
-            self._capture([DOCKER, "inspect", "--format", "{{json .State}}", *containers])
+            self._capture([DOCKER, "inspect", "--format", "{{json .State}}", container])
         )
         if state["Running"]:
             return None

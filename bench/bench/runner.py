@@ -13,20 +13,22 @@ import subprocess
 import sys
 import time
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from bench import oha, repository
+from bench import oha, repository, resources
 from bench import probe as stream_probe
 from bench.backends import (
     BACKENDS,
     FAKE_SERVER,
     IN_PROCESS,
     LLAMA_CPP,
+    NO_HEALTHCHECKS,
     upstream_settings,
     upstream_url,
     url,
@@ -35,6 +37,7 @@ from bench.ceiling import Ceiling, ceiling, next_rate, served
 from bench.compose import PROJECT_DIR, Compose
 from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance
 from bench.pace import probe as timer_probe
+from bench.resources import MIB
 from bench.workload import LLAMA_20, WORKLOADS, Load, Workload
 
 # Where the runner's service mounts the repository's `runs/`.
@@ -44,8 +47,9 @@ RUNS_DIR = Path("/runs")
 # the workload in the name, where the rate came from, whether a container stopped, how the load
 # generator's connections take their ports, and how long the machine slept (spec/decisions/0028);
 # 6 adds Go's memory limit (spec/decisions/0030); 7 adds what the probe saw of the streams
-# (spec/decisions/0031); 8 counts a token as joined by a gap under 1 ms (spec/decisions/0032).
-SCHEMA = 8
+# (spec/decisions/0031); 8 counts a token as joined by a gap under 1 ms (spec/decisions/0032); 9
+# adds the memory and CPU used (spec/decisions/0034).
+SCHEMA = 9
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.
@@ -146,6 +150,10 @@ class Runner:
     probe: Callable[[], list[float]] = timer_probe
     # The probe that times each event of a sample of streams, beside oha's (spec/decisions/0031).
     streams: Callable[..., list[stream_probe.Stream]] = stream_probe.sample
+    # What reads the containers' memory and CPU while the load is sent (spec/decisions/0034).
+    watch: Callable[[Mapping[str, str]], AbstractContextManager[resources.Watched]] = (
+        resources.watch
+    )
     repository: Callable[[], dict[str, Any]] = lambda: repository.describe(PROJECT_DIR)
     # The cores this process, and so the load generator it starts, may run on.
     cores: Callable[[], list[int]] = lambda: sorted(os.sched_getaffinity(0))
@@ -161,12 +169,12 @@ class Runner:
         fake server each start in a new container, with the settings the workload asks."""
         self.compose.stop(*(other for other in BACKENDS if other != target.backend))
         if target.upstream == FAKE_SERVER:
-            self.compose.start(FAKE_SERVER, workload.environment, fresh=True)
+            self.compose.start(FAKE_SERVER, workload.environment | NO_HEALTHCHECKS, fresh=True)
         elif target.upstream == LLAMA_CPP:
             # Kept running from one run to the next: its model takes seconds to load.
             self.compose.start(LLAMA_CPP, {})
         if target.backend:
-            settings = workload.environment | upstream_settings(target.upstream)
+            settings = workload.environment | upstream_settings(target.upstream) | NO_HEALTHCHECKS
             self.compose.start(target.backend, settings, fresh=True)
             sent = workload
         else:
@@ -189,6 +197,9 @@ class Runner:
             if target.upstream == IN_PROCESS
             else self.compose.limits(target.upstream),
         }
+        watched = {"backend": self.compose.container(target.backend)} if target.backend else {}
+        if target.upstream != IN_PROCESS:
+            watched["upstream"] = self.compose.container(target.upstream)
         timers = Tolerance.of(self.probe())
         wall, steady = self.clocks()
         started = self.now()
@@ -203,7 +214,7 @@ class Runner:
         leaving = probed is not None and target.upstream == FAKE_SERVER
         oha_load = probed.at(probed.rate - stream_probe.RATE) if probed else sent
         command = oha.command(oha_load, to)
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with self.watch(watched) as used, ThreadPoolExecutor(max_workers=1) as pool:
             sampling = (
                 pool.submit(
                     self.streams,
@@ -233,7 +244,9 @@ class Runner:
                 (backend and backend["stopped"]) or upstream["stopped"]
             ):
                 raise sending
-        docker = self.compose.docker_info()
+        results = _results(measured)
+        # Every request the target answered while it was watched: oha's, and the probe's.
+        answered = results.requests + len(sampled or ())
         record = {
             "schema": SCHEMA,
             "id": f"{started:%Y%m%dT%H%M%SZ}-{target.name}-{sent.label}",
@@ -255,29 +268,11 @@ class Runner:
                 "network": self.network(),
             },
             "repository": self.repository(),
-            "machine": {
-                "description": self.machine,
-                "docker": {
-                    "version": docker["ServerVersion"],
-                    "os": docker["OperatingSystem"],
-                    "kernel": docker["KernelVersion"],
-                    "architecture": docker["Architecture"],
-                    "cpus": docker["NCPU"],
-                    "memory_bytes": docker["MemTotal"],
-                },
-                "compose": self.compose.version(),
-                # How late this machine's sleeps woke, just before the run (spec/decisions/0015).
-                "timers": {
-                    "sleeps": PROBE_SLEEPS,
-                    "gap_ms": PROBE_GAP_MS,
-                    "median_late_ms": round(timers.median_ms, 3),
-                    "p99_late_ms": round(timers.p99_ms, 3),
-                },
-            },
+            "machine": machine(self.compose, self.machine, timers),
             "warmup": {"requests": 0 if isinstance(warmup, LoadError) else warmup.requests},
             # What oha sent: the rate, less the probe's share in a streamed run.
-            "results": _results(measured).described(oha_load, answer_bytes),
-            "oha": _results(measured).raw,
+            "results": results.described(oha_load, answer_bytes),
+            "oha": results.raw,
             "stream": None
             if probed is None or sampled is None
             else stream_probe.summary(
@@ -286,6 +281,13 @@ class Runner:
                 token_gap_ms=probed.settings.token_gap_ms,
                 seen=self._closes(started) if leaving else None,
             ),
+            "resources": {
+                role: resources.described(used.readings[role], used.seconds, answered)
+                if role in watched
+                else None
+                for role in ("backend", "upstream")
+            }
+            | {"machine": resources.machine(*used.ticks)},
         }
         return save(record, self.runs_dir)
 
@@ -310,6 +312,30 @@ class Runner:
             return oha.parse(self._send(load, to, warmup=warmup))
         except LoadError as error:
             return error
+
+
+def machine(compose: Compose, description: str | None, timers: Tolerance) -> dict[str, Any]:
+    """The machine, as a file of results records it: the owner's words, what Docker says of it, and
+    how late its sleeps woke just before (spec/decisions/0015)."""
+    docker = compose.docker_info()
+    return {
+        "description": description,
+        "docker": {
+            "version": docker["ServerVersion"],
+            "os": docker["OperatingSystem"],
+            "kernel": docker["KernelVersion"],
+            "architecture": docker["Architecture"],
+            "cpus": docker["NCPU"],
+            "memory_bytes": docker["MemTotal"],
+        },
+        "compose": compose.version(),
+        "timers": {
+            "sleeps": PROBE_SLEEPS,
+            "gap_ms": PROBE_GAP_MS,
+            "median_late_ms": round(timers.median_ms, 3),
+            "p99_late_ms": round(timers.p99_ms, 3),
+        },
+    }
 
 
 def _probed(load: Load) -> Workload | None:
@@ -360,7 +386,8 @@ def summary(path: Path) -> str:
         f"{results['requests']} requests of {results['requests_due']} due{kept}; "
         f"statuses {results['statuses']}, errors {results['errors']}; "
         f"latency p50 {latency['p50']} ms, p95 {latency['p95']}, p99 {latency['p99']}; "
-        f"first byte p50 {results['first_byte_ms']['p50']}{_probed_line(record.get('stream'))}; "
+        f"first byte p50 {results['first_byte_ms']['p50']}{_probed_line(record.get('stream'))}"
+        f"{_used_line(record)}; "
         f"saved as runs/{path.name}"
     )
 
@@ -383,10 +410,38 @@ def _probed_line(stream: dict[str, Any] | None) -> str:
     return line
 
 
-def _spread(values: Sequence[float | None], *, signed: bool = False) -> str:
+def _used(record: dict[str, Any]) -> dict[str, Any] | None:
+    """What a run's target used: the backend, or the upstream alone. None when it wasn't read, as
+    in runs before schema 9."""
+    used: dict[str, Any] | None = record.get("resources", {}).get(
+        "backend" if record["backend"] else "upstream"
+    )
+    return used
+
+
+def _held_back(cpu: dict[str, Any]) -> float | None:
+    """The share of its periods in which the CPU limit held a container back, in percent: None
+    without a limit, when the kernel counts no periods."""
+    return cpu["throttled_periods"] / cpu["periods"] * 100 if cpu["periods"] else None
+
+
+def _used_line(record: dict[str, Any]) -> str:
+    """What the target used, for a run's line; nothing when it wasn't read."""
+    used = _used(record)
+    if used is None:
+        return ""
+    cpu, held = used["cpu"], _held_back(used["cpu"])
+    return (
+        f"; used {cpu['cpus']} CPUs, {cpu['ms_per_request']} ms a request"
+        f"{'' if held is None else f', held back in {held:.1f}% of periods'}"
+        f", and up to {used['memory_bytes']['max'] / MIB:.1f} MiB"
+    )
+
+
+def _spread(values: Sequence[float | None], *, signed: bool = False, places: int = 1) -> str:
     """The median of a number over the passes, and its range."""
     known = [value for value in values if value is not None]
-    show = "{:+.1f}" if signed else "{:.1f}"
+    show = f"{{:{'+' if signed else ''}.{places}f}}"
     if not known:
         return "none"
     if len(known) == 1:
@@ -469,6 +524,9 @@ def _table(upstream: str, name: str, records: Sequence[dict[str, Any]]) -> str:
     if any(probed.values()):
         lines += ["", "What the probe saw of each target's streams:", ""]
         lines += _streams(upstream, probed)
+    used = {key: [use for run in runs if (use := _used(run))] for key, runs in groups.items()}
+    if any(used.values()):
+        lines += ["", "What each target used:", "", *_resources(upstream, used)]
     searched = [
         record
         for record in records
@@ -511,6 +569,35 @@ def _streams(
             f"| {_spread([leave['stop_ms']['p99'] for leave in leaves]) if leaves else 'n/a'} "
             f"| {sum(leave['not_stopped'] for leave in leaves) if leaves else 'n/a'} "
             f"| {max(known) if known else 'n/a'} |"
+        )
+    return lines
+
+
+def _resources(
+    upstream: str, groups: dict[tuple[str | None, str, int], list[dict[str, Any]]]
+) -> list[str]:
+    """Each target's CPU and memory at each load as a Markdown table, each over the passes as a
+    median and a range (spec/decisions/0034)."""
+    lines = [
+        "| Target | Load | Runs | CPUs used | CPU a request, ms | Held back, % of periods "
+        "| Memory, median, MiB | Memory, highest, MiB | Of it, the process's own "
+        "| Sockets' buffers |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (backend, shown, _), runs in sorted(groups.items(), key=lambda group: _order(group[0])):
+        if not runs:
+            continue
+        cpu = [run["cpu"] for run in runs]
+        memory = [run["memory_bytes"] for run in runs]
+        lines.append(
+            f"| `{backend or upstream + ' alone'}` | {shown} | {len(runs)} "
+            f"| {_spread([c['cpus'] for c in cpu], places=2)} "
+            f"| {_spread([c['ms_per_request'] for c in cpu], places=3)} "
+            f"| {_spread([_held_back(c) for c in cpu])} "
+            f"| {_spread([m['median'] / MIB for m in memory])} "
+            f"| {_spread([m['max'] / MIB for m in memory])} "
+            f"| {_spread([m['max_by_kind']['anon'] / MIB for m in memory])} "
+            f"| {_spread([m['max_by_kind']['sock'] / MIB for m in memory])} |"
         )
     return lines
 

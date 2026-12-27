@@ -18,6 +18,10 @@ x-backend-ulimits: &backend-ulimits
     soft: 65536
     hard: 65536
 
+# Docker checks each service's health every HEALTHCHECK_INTERVAL once it's up. Each check runs a
+# process inside the container, so the runner stretches it, and none falls in a run
+# (spec/decisions/0034).
+
 # The contract's settings, the same for every backend (contract/README.md#settings).
 x-backend-environment: &backend-environment
   LLM_PROVIDER: ${LLM_PROVIDER:-fake}
@@ -60,7 +64,7 @@ services:
         - import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready', timeout=4)
       start_period: 30s
       start_interval: 1s
-      interval: 30s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
       timeout: 5s
       retries: 3
 
@@ -88,7 +92,7 @@ services:
         - healthcheck
       start_period: 30s
       start_interval: 1s
-      interval: 30s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
       timeout: 5s
       retries: 3
 
@@ -115,7 +119,7 @@ services:
         - healthcheck
       start_period: 30s
       start_interval: 1s
-      interval: 30s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
       timeout: 5s
       retries: 3
 
@@ -143,7 +147,7 @@ services:
         - healthcheck
       start_period: 30s
       start_interval: 1s
-      interval: 30s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
       timeout: 5s
       retries: 3
 
@@ -336,6 +340,7 @@ services:
       LLAMA_MODEL_FILE: ${LLAMA_MODEL_FILE:-Qwen3.5-0.8B-Q4_K_M.gguf}
       LLAMA_SLOTS: ${LLAMA_SLOTS:-4}
       LLAMA_CONTEXT_SIZE: ${LLAMA_CONTEXT_SIZE:-8192}
+      HEALTHCHECK_INTERVAL: ${HEALTHCHECK_INTERVAL:-30s}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
@@ -378,6 +383,7 @@ services:
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
+      HEALTHCHECK_INTERVAL: ${HEALTHCHECK_INTERVAL:-30s}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
@@ -397,6 +403,13 @@ services:
     sysctls:
       net.ipv4.tcp_tw_reuse: 1
       net.ipv4.ip_local_port_range: 1024 65535
+
+  # Each backend's start-up time, idle memory and image size, in the runner's image
+  # (spec/decisions/0034): docker compose run --rm footprint
+  footprint:
+    extends: runner
+    image: api-langs-bench-runner
+    entrypoint: [python, -m, bench.footprint]
 
   # Rewrites a Python project's uv.lock after its dependencies change, then rebuild its checks:
   #   docker compose run --rm python-lock bench

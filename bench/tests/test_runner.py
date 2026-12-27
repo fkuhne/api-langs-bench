@@ -6,15 +6,17 @@ import json
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from bench import oha
+from bench import oha, resources
 from bench import probe as stream_probe
+from bench.backends import NO_HEALTHCHECKS
 from bench.ceiling import served
 from bench.compose import LIMITS_FORMAT, Compose
 from bench.runner import (
@@ -97,6 +99,23 @@ class Sampler:
             left = stream_probe.Stream("probe-1", True, 1000 * MS, 200, tokens, left=1070 * MS)
             streams.append(left)
         return streams
+
+
+# The target's first reading and its last: 27.018 s of CPU between them, held back in 30 of 300
+# periods, and 80 MiB at the most.
+FIRST = resources.Reading(50 << 20, 40 << 20, 6 << 20, 1 << 20, 0, 0, 0, 10, 0, 0)
+LAST = resources.Reading(
+    80 << 20, 60 << 20, 6 << 20, 9 << 20, 27_018 * MS, 20_000 * MS, 7_018 * MS, 310, 30, 900 * MS
+)
+
+
+@contextmanager
+def watching(containers: Mapping[str, str]) -> Iterator[resources.Watched]:
+    """Stands in for the watch: every container it's given has the same two readings, 30 s
+    apart, on a machine half busy."""
+    readings = {name: [FIRST, LAST] for name in containers}
+    ticks = ((0,) * 10, (100, 0, 0, 100, 0, 0, 0, 0, 0, 0))
+    yield resources.Watched(readings, 30.0, ticks)
 
 
 class Docker:
@@ -212,6 +231,7 @@ def runner(docker: Docker, load: Oha, sampler: Sampler, tmp_path: Path) -> Runne
         network=lambda: NETWORK,
         clocks=lambda: (1000.0, 50.0),
         streams=sampler,
+        watch=watching,
     )
 
 
@@ -235,7 +255,7 @@ def test_a_run_measures_one_backend_alone_with_the_workloads_settings(
     runner.run(GIN, STREAM_20)
 
     assert docker.did("stop") == [["python-fastapi", "go-nethttp"]]
-    assert ups(docker) == [("go-gin", True, STREAM_20.settings.environment())]
+    assert ups(docker) == [("go-gin", True, STREAM_20.settings.environment() | NO_HEALTHCHECKS)]
 
 
 def test_through_the_fake_server_both_start_anew_with_the_same_settings(
@@ -243,7 +263,7 @@ def test_through_the_fake_server_both_start_anew_with_the_same_settings(
 ) -> None:
     runner.run(GIN_VIA_SERVER, STREAM_20)
 
-    fake = STREAM_20.settings.environment()
+    fake = STREAM_20.settings.environment() | NO_HEALTHCHECKS
     assert ups(docker) == [
         ("fake-server", True, fake),
         (
@@ -261,7 +281,9 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
     path = runner.run(SERVER_ALONE, STREAM_20.at(500), 2)
 
     assert docker.did("stop") == [["python-fastapi", "go-nethttp", "go-gin"]]
-    assert ups(docker) == [("fake-server", True, STREAM_20.settings.environment())]
+    assert ups(docker) == [
+        ("fake-server", True, STREAM_20.settings.environment() | NO_HEALTHCHECKS)
+    ]
     alone = STREAM_20.at(500).alone()
     assert load.calls[1] == (
         oha.command(alone.at(490), "http://fake-server:8080/v1/chat/completions"),
@@ -295,7 +317,8 @@ def test_llama_cpp_keeps_running_and_takes_one_request_at_a_time(
         (
             "go-gin",
             True,
-            {"LLM_PROVIDER": "openai-compatible", "LLM_BASE_URL": "http://llama-cpp:8080/v1"},
+            {"LLM_PROVIDER": "openai-compatible", "LLM_BASE_URL": "http://llama-cpp:8080/v1"}
+            | NO_HEALTHCHECKS,
         ),
     ]
     url = "http://go-gin:8000/api/chat/stream"
@@ -337,7 +360,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 8,
+        "schema": 9,
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "pass": 2,
@@ -381,6 +404,12 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
             token_gap_ms=10,
             seen=None,
         ),
+        "resources": {
+            # 2,700 of oha's and the probe's two: 27.02 s of CPU over them.
+            "backend": resources.described([FIRST, LAST], 30.0, 3002),
+            "upstream": None,
+            "machine": {"busy": 0.5, "steal": 0.0},
+        },
     }
 
 
@@ -465,6 +494,7 @@ def test_the_summary_is_one_line_on_the_run(runner: Runner) -> None:
         "errors {'connection closed before message completed': 6}; "
         "latency p50 241.343 ms, p95 243.347, p99 253.711; first byte p50 0.726; "
         "the probe's 2 whole streams of 2: gaps p50 10.0 ms, p99 10.0, joined 0.0; "
+        "used 0.901 CPUs, 9.0 ms a request, held back in 10.0% of periods, and up to 80.0 MiB; "
         "saved as runs/20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     )
 
@@ -472,7 +502,7 @@ def test_the_summary_is_one_line_on_the_run(runner: Runner) -> None:
 def test_the_summary_says_how_soon_the_fake_server_saw_the_probes_leaves(runner: Runner) -> None:
     line = summary(runner.run(GIN_VIA_SERVER, STREAM_20))
 
-    assert "joined 0.0; 1 of 1 leaves seen, after p50 0.4 ms, p99 0.4; saved as" in line
+    assert "joined 0.0; 1 of 1 leaves seen, after p50 0.4 ms, p99 0.4; used 0.901 CPUs" in line
 
 
 def test_a_backend_killed_during_the_load_is_recorded_and_the_run_saved(
@@ -696,6 +726,14 @@ PROBE_HEADER = [
     "| Most tokens past the client's last |",
     "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
 ]
+USED_HEADER = [
+    "What each target used:",
+    "",
+    "| Target | Load | Runs | CPUs used | CPU a request, ms | Held back, % of periods "
+    "| Memory, median, MiB | Memory, highest, MiB | Of it, the process's own "
+    "| Sockets' buffers |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+]
 
 
 def test_the_search_finds_each_ceiling_from_the_workloads_rates(
@@ -725,6 +763,14 @@ def test_the_search_finds_each_ceiling_from_the_workloads_rates(
         *[
             f"| `go-gin` | {rate}/s | 1 | 10.0 | 10.0 | 10.0 | 1.0 | 2.0 | 0.0 | n/a | n/a | n/a "
             "| n/a |"
+            for rate in rates
+        ],
+        "",
+        *USED_HEADER,
+        # The stand-in uses 27.018 s of CPU at any rate, over oha's requests and the probe's two.
+        *[
+            f"| `go-gin` | {rate}/s | 1 | 0.90 | {27018 / ((rate - 10) * 30 + 2):.3f} | 10.0 "
+            "| 65.0 | 80.0 | 60.0 | 9.0 |"
             for rate in rates
         ],
         "",
@@ -791,6 +837,15 @@ def test_main_ends_with_a_table_for_each_upstream_and_workload(runner: Runner) -
     tens = "10.0 (10.0 to 10.0)"
     timed = f"{tens} | {tens} | {tens} | 1.0 (1.0 to 1.0) | 2.0 (2.0 to 2.0) | 0.0 (0.0 to 0.0) "
     left = "0.4 (0.4 to 0.4) | 0.4 (0.4 to 0.4) | 0 | 1 |"
+    used, used_with_a_leave = (
+        " | ".join(
+            f"{value} ({value} to {value})"
+            for value in ("0.90", each, "10.0", "65.0", "80.0", "60.0", "9.0")
+        )
+        + " |"
+        # Over oha's 3,000 requests and the probe's: two, or three through the fake server.
+        for each in ("9.000", "8.997")
+    )
     assert lines[-2] == ""
     assert lines[-1].splitlines() == [
         "**From each backend's in-process fake: `stream-20`**",
@@ -801,6 +856,9 @@ def test_main_ends_with_a_table_for_each_upstream_and_workload(runner: Runner) -
         "",
         *PROBE_HEADER,
         f"| `go-gin` | 100/s | 2 | {timed}| n/a | n/a | n/a | n/a |",
+        "",
+        *USED_HEADER,
+        f"| `go-gin` | 100/s | 2 | {used}",
         "",
         "**Through the fake server: `stream-20`**",
         "",
@@ -813,6 +871,10 @@ def test_main_ends_with_a_table_for_each_upstream_and_workload(runner: Runner) -
         *PROBE_HEADER,
         f"| `fake-server alone` | 100/s | 2 | {timed}| {left}",
         f"| `go-gin` | 100/s | 2 | {timed}| {left}",
+        "",
+        *USED_HEADER,
+        f"| `fake-server alone` | 100/s | 2 | {used_with_a_leave}",
+        f"| `go-gin` | 100/s | 2 | {used_with_a_leave}",
     ]
 
 
@@ -1082,3 +1144,24 @@ def test_runs_the_probe_didnt_ride_on_stay_out_of_its_table(tmp_path: Path) -> N
     assert probed[4:] == [
         "| `go-gin` | 500/s | 1 | 10.0 | 10.0 | 10.0 | 1.0 | 2.0 | 0.0 | n/a | n/a | n/a | n/a |"
     ]
+
+
+def test_runs_whose_containers_werent_read_stay_out_of_the_table_of_use(tmp_path: Path) -> None:
+    use = {"backend": resources.described([FIRST, LAST], 30.0, 3000)}
+    # Made before schema 9.
+    unread = a_run("python-fastapi", 500, 250.0, 300.0)
+    paths = saved([a_run("go-gin", 500, 242.0, 250.0) | {"resources": use}, unread], tmp_path)
+
+    lines = table(paths).splitlines()
+
+    used = lines[lines.index(USED_HEADER[0]) :]
+    assert used[4:] == ["| `go-gin` | 500/s | 1 | 0.90 | 9.006 | 10.0 | 65.0 | 80.0 | 60.0 | 9.0 |"]
+
+
+def test_a_run_whose_containers_werent_read_says_nothing_of_their_use(runner: Runner) -> None:
+    path = runner.run(GIN, STREAM_20)
+    record = json.loads(path.read_text())
+    record["resources"]["backend"] = None
+    path.write_text(json.dumps(record))
+
+    assert "used" not in summary(path)

@@ -34,3 +34,9 @@ def upstream_settings(upstream: str) -> dict[str, str]:
     if upstream == IN_PROCESS:
         return {"LLM_PROVIDER": "fake"}
     return {"LLM_PROVIDER": "openai-compatible", "LLM_BASE_URL": upstream_url(upstream, "/v1")}
+
+
+# While a backend or the fake server is measured, Docker checks its health only until it's up: each
+# check runs a process inside the container, whose CPU and memory would count as the backend's
+# (spec/decisions/0034).
+NO_HEALTHCHECKS = {"HEALTHCHECK_INTERVAL": "24h"}

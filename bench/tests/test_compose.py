@@ -98,6 +98,18 @@ def test_a_container_with_docker_s_defaults_has_no_cpuset_no_open_files_and_no_g
     }
 
 
+def test_create_makes_the_container_anew_and_does_not_start_it() -> None:
+    docker = Docker((0, "", ""))
+
+    compose(docker).create("go-gin", {"LLM_PROVIDER": "fake"})
+
+    command, environment = docker.calls[0]
+    assert command[-4:] == ["create", "--no-build", "--force-recreate", "go-gin"]
+    assert environment["LLM_PROVIDER"] == "fake"
+    with pytest.raises(ComposeError, match="go-gin's container wasn't made: no image"):
+        compose(Docker((1, "", "no image"))).create("go-gin", {})
+
+
 def test_limits_fail_without_exactly_one_running_container() -> None:
     with pytest.raises(ComposeError, match="has 0 containers running"):
         compose(Docker((0, "\n", ""))).limits("go-gin")
