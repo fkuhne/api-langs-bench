@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from bench.backends import BACKENDS
 from bench.compose import Compose
 from bench.docker_api import DockerApi
 from bench.footprint import Footprint, NotReadyError, _ready, main, table
@@ -117,7 +118,7 @@ def test_the_command_saves_one_file_and_prints_a_table(tmp_path: Path) -> None:
     assert said[-1].endswith(f"saved as runs/{path.name}")
     # Everything runs again at the end, with the settings `.env` gives.
     ups = [(call[-1], env) for call, env in docker.calls if "up" in call]
-    assert ups == [(name, {}) for name in ("python-fastapi", "go-nethttp", "go-gin", "fake-server")]
+    assert ups == [(name, {}) for name in (*BACKENDS, "fake-server")]
 
 
 def test_a_backend_that_stopped_when_idle_shows_none() -> None:

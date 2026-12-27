@@ -57,7 +57,7 @@ The phases below run in the order they're written, not by number: the new langua
 One backend per language, each passing the conformance suite and its own gates, under the same limits. *Choices,* at each step: the framework, the HTTP client and the gates' tools, from the ecosystem's own documentation.
 
 - [ ] 7.1 **The `add-language` skill:** what a new backend needs, written from what Python and Go taught.
-- [ ] 7.2 **Rust.**
+- [x] 7.2 **Rust.** *Picked* ([0036](decisions/0036-the-rust-backend-axum-on-tokio-with-reqwest.md)): axum on tokio, with reqwest, in [`backends/rust/`](../backends/rust/). 200 conformance checks pass.
 - [ ] 7.3 **Java.**
 - [ ] 7.4 **JavaScript,** on Node.js 26.
 

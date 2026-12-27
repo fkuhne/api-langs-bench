@@ -11,12 +11,14 @@ A gate is one command that passes or fails. Nothing is installed on the machine 
 | `docker compose run --rm contract-checks` | [`contract/openapi.yaml`](../contract/openapi.yaml), with Redocly's recommended rules except one ([`redocly.yaml`](../contract/redocly.yaml)) | Redocly CLI 2.69.0 |
 | `docker compose run --rm python-fastapi-checks` | [`backends/python-fastapi/`](../backends/python-fastapi/): `ruff check` with 16 rule families, `ruff format --check`, `mypy --strict`, and pytest with branch coverage of at least 90% and warnings as errors | Python 3.14.8, uv 0.12.24, ruff 0.16.10, mypy 2.4.0, pytest 9.1.1, pytest-cov 7.1.0, as ai-bootstrap |
 | `docker compose run --rm go-checks` | [`backends/go/`](../backends/go/): `golangci-lint run` ([`.golangci.yml`](../backends/go/.golangci.yml): the standard linters, plus gosec, bodyclose, noctx, errorlint and revive, with gofmt and goimports), then `go test -race -shuffle=on`, failing below 90% coverage. Coverage counts every package's lines run by any package's tests (`-coverpkg=./...`), as pytest-cov counts the Python backend's; the shared contract tests in `internal/apitest` run from each server's tests | Go 1.27.3, golangci-lint 2.15.0 |
+| `docker compose run --rm rust-checks` | [`backends/rust/`](../backends/rust/): `cargo fmt --check`; `cargo clippy` with its pedantic group, warnings as errors; then the tests under `cargo llvm-cov`, failing below 90% of lines covered | Rust 1.100.1, cargo-llvm-cov 0.9.4 |
 | `docker compose run --rm fake-server-checks` | [`fake-server/`](../fake-server/): the Go backends' gates, with its own [`.golangci.yml`](../fake-server/.golangci.yml) | As the Go backends, plus golang.org/x/sys 0.51.0 |
 | `docker compose run --rm bench-checks` | [`bench/`](../bench/): the Python backend's gates | As the Python backend, plus jsonschema 4.26.0, PyYAML 6.0.3, referencing 0.37.0, httpx2 2.13.1 and dulwich 1.2.21 |
 
 Each checks service mounts its folder and `contract/` read-only, so it checks the current files. Go's checks also keep Go's build cache and golangci-lint's in two named volumes, so a run compiles only what changed; `docker compose down --volumes` clears them. After a dependency changes:
 - **Python:** `docker compose run --rm python-lock <folder>`, such as `bench`, rewrites the folder's `uv.lock`. Then `docker compose build <name>-checks`.
 - **Go:** `docker compose run --rm go-mod tidy` rewrites `backends/go/`'s `go.mod` and `go.sum`, after a `require` line changes. Then `docker compose build go-checks`.
+- **Rust:** `docker compose run --rm cargo update --workspace` rewrites `backends/rust/Cargo.lock`, after a version changes in `Cargo.toml`. Then `docker compose build rust-checks`.
 
 ## Measured on 2026-11-06
 

@@ -100,7 +100,7 @@ def test_a_run_records_the_whole_workload() -> None:
 
 def test_a_backend_answers_at_its_service_name() -> None:
     assert url("go-gin", "/api/health") == "http://go-gin:8000/api/health"
-    assert len(BACKENDS) == len(set(BACKENDS)) == 3
+    assert len(BACKENDS) == len(set(BACKENDS))
 
 
 def test_each_upstream_has_its_settings_and_its_models_name() -> None:

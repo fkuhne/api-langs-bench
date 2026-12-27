@@ -16,7 +16,7 @@ import pytest
 
 from bench import oha, resources
 from bench import probe as stream_probe
-from bench.backends import NO_HEALTHCHECKS
+from bench.backends import BACKENDS, NO_HEALTHCHECKS
 from bench.ceiling import served
 from bench.compose import LIMITS_FORMAT
 from bench.runner import (
@@ -230,7 +230,7 @@ def test_a_run_measures_one_backend_alone_with_the_workloads_settings(
 ) -> None:
     runner.run(GIN, STREAM_20)
 
-    assert docker.did("stop") == [["python-fastapi", "go-nethttp"]]
+    assert docker.did("stop") == [[name for name in BACKENDS if name != "go-gin"]]
     assert ups(docker) == [("go-gin", True, STREAM_20.settings.environment() | NO_HEALTHCHECKS)]
 
 
@@ -256,7 +256,7 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
 ) -> None:
     path = runner.run(SERVER_ALONE, STREAM_20.at(500), 2)
 
-    assert docker.did("stop") == [["python-fastapi", "go-nethttp", "go-gin"]]
+    assert docker.did("stop") == [list(BACKENDS)]
     assert ups(docker) == [
         ("fake-server", True, STREAM_20.settings.environment() | NO_HEALTHCHECKS)
     ]
@@ -629,9 +629,10 @@ def test_main_runs_every_workload_to_every_backend_from_both_fakes_in_three_pass
     code = main([], ticking(runner), lines.append)
 
     assert code == 0
-    # Three backends from the in-process fake; three and the fake server alone through it. Each
+    # Every backend from the in-process fake; every one and the fake server alone through it. Each
     # gets three workloads at five rates.
-    assert len(list(tmp_path.iterdir())) == 3 * (3 + 4) * 3 * 5
+    targets = 2 * len(BACKENDS) + 1
+    assert len(list(tmp_path.iterdir())) == 3 * targets * 3 * 5
     assert ran(lines)[:6] == [
         "pass 1, python-fastapi-fake, stream-20 at 100/s",
         "pass 1, python-fastapi-fake, stream-20 at 200/s",
@@ -640,25 +641,22 @@ def test_main_runs_every_workload_to_every_backend_from_both_fakes_in_three_pass
         "pass 1, python-fastapi-fake, stream-20 at 2000/s",
         "pass 1, go-nethttp-fake, stream-20 at 100/s",
     ]
-    assert ran(lines)[15] == "pass 1, python-fastapi-fake, whole-20 at 100/s"
-    assert ran(lines)[30:32] == [
+    turn = 5 * len(BACKENDS)
+    assert ran(lines)[turn] == "pass 1, python-fastapi-fake, whole-20 at 100/s"
+    assert ran(lines)[2 * turn : 2 * turn + 2] == [
         "pass 1, python-fastapi-fake, stream-long at 40/s",
         "pass 1, python-fastapi-fake, stream-long at 100/s",
     ]
-    assert ran(lines)[45] == "pass 1, python-fastapi-fake-server, stream-20 at 100/s"
-    assert ran(lines)[60] == "pass 1, fake-server-alone, stream-20 at 100/s"
+    assert ran(lines)[3 * turn] == "pass 1, python-fastapi-fake-server, stream-20 at 100/s"
+    assert ran(lines)[4 * turn] == "pass 1, fake-server-alone, stream-20 at 100/s"
     # The stand-in for oha fails requests at every rate, so each ceiling is below the lowest.
-    assert len(ceilings(lines)) == 3 * (3 + 4) * 3
+    assert len(ceilings(lines)) == 3 * targets * 3
     assert ceilings(lines)[:2] == [
         "pass 1, python-fastapi-fake, stream-20: ceiling below 100 requests a second",
         "pass 1, go-nethttp-fake, stream-20: ceiling below 100 requests a second",
     ]
-    assert ups(docker)[-4:] == [
-        ("python-fastapi", False, {}),
-        ("go-nethttp", False, {}),
-        ("go-gin", False, {}),
-        ("fake-server", False, {}),
-    ]
+    services = [*BACKENDS, "fake-server"]
+    assert ups(docker)[-len(services) :] == [(service, False, {}) for service in services]
 
 
 def test_the_targets_order_rotates_from_one_pass_to_the_next(runner: Runner) -> None:
@@ -668,13 +666,11 @@ def test_the_targets_order_rotates_from_one_pass_to_the_next(runner: Runner) -> 
 
     main(arguments, ticking(runner), lines.append)
 
+    targets = [*(f"{backend}-fake-server" for backend in BACKENDS), "fake-server-alone"]
     assert [line.removesuffix(", stream-20 at 100/s") for line in ran(lines)] == [
-        *("pass 1, python-fastapi-fake-server", "pass 1, go-nethttp-fake-server"),
-        *("pass 1, go-gin-fake-server", "pass 1, fake-server-alone"),
-        *("pass 2, go-nethttp-fake-server", "pass 2, go-gin-fake-server"),
-        *("pass 2, fake-server-alone", "pass 2, python-fastapi-fake-server"),
-        *("pass 3, go-gin-fake-server", "pass 3, fake-server-alone"),
-        *("pass 3, python-fastapi-fake-server", "pass 3, go-nethttp-fake-server"),
+        f"pass {turn + 1}, {target}"
+        for turn in range(3)
+        for target in targets[turn:] + targets[:turn]
     ]
 
 
@@ -1054,12 +1050,8 @@ def test_main_restores_the_backends_when_a_run_fails(
         main([], Runner(**{**vars(runner), "load": fails}), lambda line: None)
 
     assert list(tmp_path.iterdir()) == []
-    assert [name for name, _, _ in ups(docker)][-4:] == [
-        "python-fastapi",
-        "go-nethttp",
-        "go-gin",
-        "fake-server",
-    ]
+    services = [*BACKENDS, "fake-server"]
+    assert [name for name, _, _ in ups(docker)][-len(services) :] == services
 
 
 def test_the_default_loader_returns_what_the_command_printed() -> None:

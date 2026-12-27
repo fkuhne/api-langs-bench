@@ -1,6 +1,6 @@
 # The backends
 
-Three backends serve [the contract](../contract/README.md) so far: Python on FastAPI, Go on its standard library's `net/http`, and Go on Gin. This page says:
+These backends serve [the contract](../contract/README.md) so far: Python on FastAPI, Go on its standard library's `net/http`, Go on Gin, and [Rust on axum](#rust-axum). This page says:
 - **how each is set up,** and which documentation that set-up follows. Each must be written the way its ecosystem recommends for production, so none wins or loses by an unusual configuration (R6);
 - **what was measured when each was built:** its image's size, how fast it starts, what it uses when idle, and how well its fake keeps time.
 
@@ -198,6 +198,17 @@ docker run --rm -i --network api-langs-bench_default python:3.14.8-slim-trixie \
 **What these step checks show, on this machine:**
 - **Size, start-up and idle memory** set Go apart from Python by about ten times. Gin costs more than `net/http` in size, through its dependencies, and a little in memory and start-up.
 - **The pace and liveness don't set any of them apart here.** The VM's late wake-ups are larger than what each adds ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)). The benchmark's own runs start at plan step 1.6.
+
+## Rust: axum
+
+[`backends/rust/`](../backends/rust/), built in plan step 7.2 ([0036](../spec/decisions/0036-the-rust-backend-axum-on-tokio-with-reqwest.md)).
+
+- **Versions:** axum 0.8.9 on tokio 1.55.1, reqwest 0.13.5 and serde_json 1.0.157, on Rust 1.100.1.
+- **The routes** ([`server.rs`](../backends/rust/src/server.rs)): axum's `Router`, its `Json`, and its `Sse` for the stream. A body is read by an extractor of our own, since axum's answers 400 or 415 to some faults, where the contract asks for 422. When the client leaves, axum drops the stream, and the fake or the upstream's connection with it.
+- **The upstream client** ([`upstream.rs`](../backends/rust/src/upstream.rs)): one `reqwest::Client`, and a semaphore for the connections open at once.
+- **The production set-up:** one process, with a tokio worker thread for each CPU of the limit: 1. Cargo's release profile. Warnings and errors to stderr, through `tracing`, and no line per request.
+- **The image:** the binary on distroless's Debian 13 image with a C library, as `nonroot`, pinned by digest. The healthcheck is the binary's own `healthcheck` command.
+- **Started with** `docker compose up -d --wait rust-axum`, on `127.0.0.1:8004`.
 
 ## The rule they all follow
 

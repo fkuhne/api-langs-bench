@@ -56,3 +56,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md) | Rust, Java and JavaScript before the first report, the remote upstream and conversations after | Accepted | 2026-12-27 |
 | [0034](0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md) | Resources: read from Docker's API in every run, and a short command for start-up | Accepted | 2026-12-27 |
 | [0035](0035-a-stopped-full-run-goes-on-with-resume-from-what-its-own-files-say.md) | A stopped full run goes on with `--resume`, from what its own runs' files say | Accepted | 2026-12-27 |
+| [0036](0036-the-rust-backend-axum-on-tokio-with-reqwest.md) | The Rust backend: axum on tokio, with reqwest | Accepted | 2026-12-27 |

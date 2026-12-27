@@ -123,6 +123,32 @@ services:
       timeout: 5s
       retries: 3
 
+  # The Rust backend, on axum (spec/decisions/0036): docker compose up -d --wait rust-axum
+  rust-axum:
+    build:
+      context: backends/rust
+      target: runtime
+      additional_contexts:
+        contract: contract
+    environment: *backend-environment
+    cpus: ${BACKEND_CPUS:-1}
+    mem_limit: ${BACKEND_MEMORY:-512m}
+    cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
+    ports:
+      - 127.0.0.1:${RUST_AXUM_PORT:-8004}:8000
+    # The image has no shell, so the server asks itself.
+    healthcheck:
+      test:
+        - CMD
+        - /app/server
+        - healthcheck
+      start_period: 30s
+      start_interval: 1s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
+      timeout: 5s
+      retries: 3
+
   # The fake upstream server, shaped like llama.cpp's (spec/decisions/0023):
   # docker compose up -d --wait fake-server. A helper: no limits, on the helpers' cores.
   fake-server:
@@ -252,6 +278,31 @@ services:
         | awk '/^total:/ { sub("%", "", $$3); print "coverage: " $$3 "%";
         if ($$3 + 0 < 90) { print "below 90%"; exit 1 } }'
 
+  # The Rust backend's gates: docker compose run --rm rust-checks
+  # After a dependency changes, run `docker compose build rust-checks` first.
+  rust-checks:
+    build:
+      context: backends/rust
+      target: dev
+      additional_contexts:
+        contract: contract
+    profiles: [tools]
+    volumes:
+      - ./backends/rust:/src:ro
+      - ./contract:/contract:ro
+      # The compiled dependencies, kept between runs.
+      - rust-target:/tmp/target
+    environment:
+      CARGO_TARGET_DIR: /tmp/target
+      CARGO_NET_OFFLINE: "true"
+    command:
+      - sh
+      - -c
+      - >-
+        cargo fmt --check
+        && cargo clippy --locked --all-targets -- -D warnings
+        && cargo llvm-cov --locked --fail-under-lines 90
+
   # The fake server's gates, the same as the Go backends': docker compose run --rm fake-server-checks
   fake-server-checks:
     build:
@@ -320,6 +371,8 @@ services:
         condition: service_healthy
       go-gin:
         condition: service_healthy
+      rust-axum:
+        condition: service_healthy
       fake-server:
         condition: service_healthy
     volumes:
@@ -334,6 +387,7 @@ services:
       PYTHON_FASTAPI_PORT: ${PYTHON_FASTAPI_PORT:-8001}
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
+      RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       LLAMA_PORT: ${LLAMA_PORT:-8020}
       LLAMA_MODEL_URL: ${LLAMA_MODEL_URL:-https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e20/Qwen3.5-0.8B-Q4_K_M.gguf}
@@ -369,6 +423,8 @@ services:
         condition: service_healthy
       go-gin:
         condition: service_healthy
+      rust-axum:
+        condition: service_healthy
       fake-server:
         condition: service_healthy
     volumes:
@@ -382,6 +438,7 @@ services:
       PYTHON_FASTAPI_PORT: ${PYTHON_FASTAPI_PORT:-8001}
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
+      RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       HEALTHCHECK_INTERVAL: ${HEALTHCHECK_INTERVAL:-30s}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
@@ -437,6 +494,18 @@ services:
       - ./backends/go:/src
     entrypoint: ["go", "mod"]
 
+  # The Rust backend's Cargo.lock, after a dependency changes in its Cargo.toml:
+  #   docker compose run --rm cargo update --workspace
+  # Then `docker compose build rust-checks`.
+  cargo:
+    build:
+      context: backends/rust
+      target: base
+    profiles: [tools]
+    volumes:
+      - ./backends/rust:/src
+    entrypoint: ["cargo"]
+
   # The fake server's module files, after a dependency changes:
   #   docker compose run --rm fake-server-mod tidy
   # Then `docker compose build fake-server fake-server-checks`.
@@ -455,3 +524,4 @@ volumes:
   # llama.cpp's model, downloaded once.
   llama-models:
   golangci-lint-cache:
+  rust-target:
