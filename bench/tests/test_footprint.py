@@ -125,7 +125,7 @@ def test_a_backend_that_stopped_when_idle_shows_none() -> None:
 
     assert measured["idle_memory_bytes"] == []
     assert table([measured | {"ready_ms": [150.0], "docker_ms": [100.0]}]).endswith(
-        "| `go-gin` | 1 | 150.0 (150.0 to 150.0) | 100.0 (100.0 to 100.0) | none | 20.0 |"
+        "| `go-gin` | 1 | 150.0 (150.0 to 150.0) | 50.0 (50.0 to 50.0) | none | 20.0 |"
     )
 
 

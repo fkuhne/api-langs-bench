@@ -37,6 +37,8 @@ class Reading:
     periods: int
     throttled_periods: int
     throttled_ns: int
+    # When it was read, on the monotonic clock, in seconds.
+    at_s: float = 0.0
 
     @property
     def kinds(self) -> dict[str, int]:
@@ -45,8 +47,8 @@ class Reading:
         return {"anon": self.anon, "file": self.file, "sock": self.sock, "rest": rest}
 
 
-def reading(stats: Mapping[str, Any]) -> Reading | None:
-    """One answer of Docker's, on cgroup v2. None once the container has stopped."""
+def reading(stats: Mapping[str, Any], at_s: float = 0.0) -> Reading | None:
+    """One answer of Docker's, on cgroup v2, read at `at_s`. None once the container has stopped."""
     memory = stats["memory_stats"]
     if "usage" not in memory:
         return None
@@ -63,12 +65,13 @@ def reading(stats: Mapping[str, Any]) -> Reading | None:
         periods=throttled["periods"],
         throttled_periods=throttled["throttled_periods"],
         throttled_ns=throttled["throttled_time"],
+        at_s=at_s,
     )
 
 
 def read(container: str) -> Reading | None:
     """The container now, or None once it has stopped."""
-    return reading(DockerApi().stats(container))
+    return reading(DockerApi().stats(container), time.monotonic())
 
 
 def ticks() -> tuple[int, ...]:
@@ -79,11 +82,10 @@ def ticks() -> tuple[int, ...]:
 
 @dataclass
 class Watched:
-    """What a watch saw: each container's readings in turn, by the name it was given; the seconds
-    between the first and the last; and the machine's ticks at both ends."""
+    """What a watch saw: each container's readings in turn, by the name it was given, and the
+    machine's ticks at both ends."""
 
     readings: dict[str, list[Reading]]
-    seconds: float = 0.0
     ticks: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
 
 
@@ -113,7 +115,7 @@ def watch(
             due = max(due + period_s, time.monotonic())
 
     # The first reading fails loudly, so a socket that isn't there is no silent gap in every run.
-    before, start = ticks(), time.monotonic()
+    before = ticks()
     take()
     reader = threading.Thread(target=keep_reading, daemon=True)
     reader.start()
@@ -123,23 +125,23 @@ def watch(
         ended.set()
         reader.join()
     take()
-    seen.seconds = time.monotonic() - start
     seen.ticks = (before, ticks())
 
 
-def described(
-    readings: Sequence[Reading], seconds: float, requests: int | None
-) -> dict[str, Any] | None:
+def described(readings: Sequence[Reading], answers: int) -> dict[str, Any] | None:
     """One container's use over a run, as a run's file records it: None with fewer than two
-    readings to compare. `requests` is how many it answered, for the CPU time of each."""
+    readings to compare. `answers` is how many it gave, for the CPU time of each. One killed
+    during the run is measured over the time it lived: from its first reading to its last."""
     if len(readings) < 2:
         return None
     first, last = readings[0], readings[-1]
     highest = max(readings, key=lambda now: now.memory)
+    seconds = last.at_s - first.at_s
     cpu_s = (last.cpu_ns - first.cpu_ns) / NS_PER_S
     periods = last.periods - first.periods
     return {
         "reads": len(readings),
+        "seconds": round(seconds, 1),
         "memory_bytes": {
             "first": first.memory,
             "median": round(statistics.median(now.memory for now in readings)),
@@ -151,8 +153,8 @@ def described(
             "user_s": round((last.cpu_user_ns - first.cpu_user_ns) / NS_PER_S, 3),
             "system_s": round((last.cpu_system_ns - first.cpu_system_ns) / NS_PER_S, 3),
             # 1 is one CPU busy throughout.
-            "cpus": round(cpu_s / seconds, 3),
-            "ms_per_request": round(cpu_s * 1000 / requests, 4) if requests else None,
+            "cpus": round(cpu_s / seconds, 3) if seconds else None,
+            "ms_per_request": round(cpu_s * 1000 / answers, 4) if answers else None,
             "periods": periods,
             "throttled_periods": last.throttled_periods - first.throttled_periods,
             "throttled_s": round((last.throttled_ns - first.throttled_ns) / NS_PER_S, 3),

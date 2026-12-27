@@ -125,16 +125,23 @@ def _spread(values: Sequence[float]) -> str:
     return f"{statistics.median(values):.1f} ({min(values):.1f} to {max(values):.1f})"
 
 
+def _own(backend: dict[str, Any]) -> list[float]:
+    """Each start's time past Docker's answer: Docker's own part varies more than a fast
+    backend's whole start."""
+    both = zip(backend["ready_ms"], backend["docker_ms"], strict=True)
+    return [ready - docker for ready, docker in both]
+
+
 def table(backends: Sequence[dict[str, Any]]) -> str:
     """The backends' footprints as a Markdown table, each number a median and a range."""
     lines = [
-        "| Backend | Starts | Ready after, ms | Of it, Docker's own, ms | Idle memory, MiB "
-        "| Image, unpacked, MiB |",
+        "| Backend | Starts | Ready after, ms | Of it, after Docker's answer, ms "
+        "| Idle memory, MiB | Image, unpacked, MiB |",
         "|---|---|---|---|---|---|",
     ]
     lines += [
         f"| `{backend['service']}` | {len(backend['ready_ms'])} | {_spread(backend['ready_ms'])} "
-        f"| {_spread(backend['docker_ms'])} "
+        f"| {_spread(_own(backend))} "
         f"| {_spread([size / MIB for size in backend['idle_memory_bytes']])} "
         f"| {backend['image_unpacked_bytes'] / MIB:.1f} |"
         for backend in backends

@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -30,9 +31,11 @@ STOPPED = {"memory_stats": {}, "cpu_stats": {"cpu_usage": {"total_usage": 0}}}
 S = 1_000_000_000
 
 
-def at(memory: int, cpu_s: float = 0, periods: int = 0, throttled: int = 0) -> Reading:
+def at(
+    memory: int, cpu_s: float = 0, periods: int = 0, throttled: int = 0, at_s: float = 0
+) -> Reading:
     cpu = round(cpu_s * S)
-    return Reading(memory, memory, 0, 0, cpu, cpu, 0, periods, throttled, throttled * S)
+    return Reading(memory, memory, 0, 0, cpu, cpu, 0, periods, throttled, throttled * S, at_s)
 
 
 def test_memory_is_counted_as_docker_stats_does_and_split_by_kind() -> None:
@@ -49,7 +52,11 @@ def test_a_stopped_container_has_no_reading() -> None:
 def test_a_reading_comes_from_dockers_api(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(DockerApi, "stats", lambda self, container: STATS)
 
-    assert resources.read("f198") == reading(STATS)
+    now = resources.read("f198")
+
+    assert now is not None
+    assert now.at_s > 0
+    assert replace(now, at_s=0) == reading(STATS)
 
 
 def test_a_watch_reads_at_both_ends_and_in_between() -> None:
@@ -65,7 +72,6 @@ def test_a_watch_reads_at_both_ends_and_in_between() -> None:
     assert seen.readings["backend"][0] == at(1)
     assert len(seen.readings["backend"]) == len(seen.readings["upstream"]) > 2
     assert asked[-2:] == ["f1", "f2"]
-    assert seen.seconds >= 0.05
     assert seen.ticks == ((1, 2), (1, 2))
 
 
@@ -93,10 +99,11 @@ def test_a_watch_that_cannot_read_at_all_fails_at_once() -> None:
 
 
 def test_a_runs_use_is_the_counters_difference_and_the_highest_memory() -> None:
-    readings = [at(100, 1, 10, 0), at(400, 5, 150, 3), at(200, 16, 310, 30)]
+    readings = [at(100, 1, 10, 0, 70), at(400, 5, 150, 3, 90), at(200, 16, 310, 30, 100)]
 
-    assert described(readings, 30.0, 3000) == {
+    assert described(readings, 3000) == {
         "reads": 3,
+        "seconds": 30,
         "memory_bytes": {
             "first": 100,
             "median": 200,
@@ -118,14 +125,14 @@ def test_a_runs_use_is_the_counters_difference_and_the_highest_memory() -> None:
 
 @pytest.mark.parametrize("readings", [[], [at(1)]])
 def test_one_reading_tells_no_use(readings: Sequence[Reading]) -> None:
-    assert described(readings, 30.0, 3000) is None
+    assert described(readings, 3000) is None
 
 
-def test_no_request_answered_has_no_cost_each() -> None:
-    use = described([at(1), at(1, 1)], 30.0, 0)
+def test_no_answer_and_no_time_have_no_cost() -> None:
+    use = described([at(1), at(1, 1)], 0)
 
     assert use is not None
-    assert use["cpu"]["ms_per_request"] is None
+    assert (use["cpu"]["ms_per_request"], use["cpu"]["cpus"]) == (None, None)
 
 
 def test_the_machines_ticks_say_how_busy_it_was() -> None:

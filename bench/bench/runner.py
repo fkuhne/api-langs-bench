@@ -245,8 +245,9 @@ class Runner:
             ):
                 raise sending
         results = _results(measured)
-        # Every request the target answered while it was watched: oha's, and the probe's.
-        answered = results.requests + len(sampled or ())
+        # Every answer the target gave while it was watched: to oha, and to the probe.
+        answers = sum(results.statuses.values())
+        answers += sum(stream.status is not None for stream in sampled or ())
         record = {
             "schema": SCHEMA,
             "id": f"{started:%Y%m%dT%H%M%SZ}-{target.name}-{sent.label}",
@@ -282,9 +283,7 @@ class Runner:
                 seen=self._closes(started) if leaving else None,
             ),
             "resources": {
-                role: resources.described(used.readings[role], used.seconds, answered)
-                if role in watched
-                else None
+                role: resources.described(used.readings[role], answers) if role in watched else None
                 for role in ("backend", "upstream")
             }
             | {"machine": resources.machine(*used.ticks)},

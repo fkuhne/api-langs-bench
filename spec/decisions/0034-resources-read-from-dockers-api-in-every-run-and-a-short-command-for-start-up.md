@@ -24,13 +24,13 @@ Tried on the Mac on 2026-12-27:
 **In every run,** with no added running time ([`resources.py`](../../bench/bench/resources.py)):
 - **Read through Docker's API,** ten times a second while the load is sent: the backend, and the upstream when it's a container of its own.
 - **Memory** is counted as `docker stats` does: usage less the inactive file cache. A run keeps the first reading, the median and the highest, and splits the highest into the process's own memory, files, sockets' buffers and the rest.
-- **CPU** comes from the kernel's counters, at the start and the end: the CPU time, the CPUs used on average, and the CPU time of each request answered, the probe's included.
+- **CPU** comes from the kernel's counters, at the start and the end: the CPU time, the CPUs used on average, and the CPU time of each answer given, the probe's included. A backend killed during a run is measured over the time it lived.
 - **The CPU limit's hold** comes from the same counters: the 100 ms periods in which the container ran, those in which it was held back, and for how long.
 - **The whole machine's CPU,** from `/proc/stat`: how busy it was, and what its host kept from it.
 - **No healthcheck during a run.** `HEALTHCHECK_INTERVAL` is a setting in Compose, 30 s by default. The runner sets 24 h, for every backend and the fake server. Docker still checks each second until the container is up, so `--wait` works as before.
 
 **In a command of its own,** `docker compose run --rm footprint` ([`footprint.py`](../../bench/bench/footprint.py)), since none of it depends on the load:
-- **Start-up:** each backend starts 10 times, each in a new container. The time runs from asking Docker to start it until `/api/health/ready` first answers 200, asked every 2 ms. Docker's own part is given beside it.
+- **Start-up:** each backend starts 10 times, each in a new container. The time runs from asking Docker to start it until `/api/health/ready` first answers 200, asked every 2 ms. Docker answers the request to start once the process runs, so the file gives that moment too, and the table what each backend took after it.
 - **Idle memory:** read 5 s after it's ready, in the last three starts.
 - **Image:** the bytes of `docker export`, so unpacked. `docker image inspect` gives a compressed size with one of Docker's image stores and an unpacked one with the other.
 - One file in `runs/` holds it all, named `…-footprint.json`.

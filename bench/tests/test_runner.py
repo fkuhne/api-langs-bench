@@ -105,7 +105,17 @@ class Sampler:
 # periods, and 80 MiB at the most.
 FIRST = resources.Reading(50 << 20, 40 << 20, 6 << 20, 1 << 20, 0, 0, 0, 10, 0, 0)
 LAST = resources.Reading(
-    80 << 20, 60 << 20, 6 << 20, 9 << 20, 27_018 * MS, 20_000 * MS, 7_018 * MS, 310, 30, 900 * MS
+    80 << 20,
+    60 << 20,
+    6 << 20,
+    9 << 20,
+    27_018 * MS,
+    20_000 * MS,
+    7_018 * MS,
+    310,
+    30,
+    900 * MS,
+    30,
 )
 
 
@@ -115,7 +125,7 @@ def watching(containers: Mapping[str, str]) -> Iterator[resources.Watched]:
     apart, on a machine half busy."""
     readings = {name: [FIRST, LAST] for name in containers}
     ticks = ((0,) * 10, (100, 0, 0, 100, 0, 0, 0, 0, 0, 0))
-    yield resources.Watched(readings, 30.0, ticks)
+    yield resources.Watched(readings, ticks)
 
 
 class Docker:
@@ -405,8 +415,8 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
             seen=None,
         ),
         "resources": {
-            # 2,700 of oha's and the probe's two: 27.02 s of CPU over them.
-            "backend": resources.described([FIRST, LAST], 30.0, 3002),
+            # oha got 2,994 answers of any status, and the probe two.
+            "backend": resources.described([FIRST, LAST], 2996),
             "upstream": None,
             "machine": {"busy": 0.5, "steal": 0.0},
         },
@@ -494,7 +504,7 @@ def test_the_summary_is_one_line_on_the_run(runner: Runner) -> None:
         "errors {'connection closed before message completed': 6}; "
         "latency p50 241.343 ms, p95 243.347, p99 253.711; first byte p50 0.726; "
         "the probe's 2 whole streams of 2: gaps p50 10.0 ms, p99 10.0, joined 0.0; "
-        "used 0.901 CPUs, 9.0 ms a request, held back in 10.0% of periods, and up to 80.0 MiB; "
+        "used 0.901 CPUs, 9.018 ms a request, held back in 10.0% of periods, and up to 80.0 MiB; "
         "saved as runs/20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     )
 
@@ -843,8 +853,8 @@ def test_main_ends_with_a_table_for_each_upstream_and_workload(runner: Runner) -
             for value in ("0.90", each, "10.0", "65.0", "80.0", "60.0", "9.0")
         )
         + " |"
-        # Over oha's 3,000 requests and the probe's: two, or three through the fake server.
-        for each in ("9.000", "8.997")
+        # Over the 2,994 answers oha got and the probe's: two, or three through the fake server.
+        for each in ("9.018", "9.015")
     )
     assert lines[-2] == ""
     assert lines[-1].splitlines() == [
@@ -1147,7 +1157,7 @@ def test_runs_the_probe_didnt_ride_on_stay_out_of_its_table(tmp_path: Path) -> N
 
 
 def test_runs_whose_containers_werent_read_stay_out_of_the_table_of_use(tmp_path: Path) -> None:
-    use = {"backend": resources.described([FIRST, LAST], 30.0, 3000)}
+    use = {"backend": resources.described([FIRST, LAST], 3000)}
     # Made before schema 9.
     unread = a_run("python-fastapi", 500, 250.0, 300.0)
     paths = saved([a_run("go-gin", 500, 242.0, 250.0) | {"resources": use}, unread], tmp_path)
