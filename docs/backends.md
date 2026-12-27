@@ -243,7 +243,7 @@ Two questions of plan step 3.1, sketched on the Mac named at the top of this pag
 | The access log on, uvicorn's default | 2,283 µs; 2,104 µs | 330.9 ms; 634.8 ms |
 | `--no-access-log` | 1,918 µs; 2,238 µs | 254.1 ms; 293.2 ms |
 
-- **The two overlap:** the log's cost doesn't show above the noise here. Plan step 3.4's CPU sampling can measure it.
+- **The two overlap:** the log's cost doesn't show above the noise here. Runs record the CPU since plan step 3.4, but on this Mac a request's CPU time varies more than this ([runner](runner.md#the-check-on-2026-12-27)), so it's left to native Linux.
 - **Past its ceiling,** at 1,000 a second, Python answered 392 and 628 requests a second with the log, and 601 and 589 without: noise again.
 
 <details>
@@ -266,6 +266,24 @@ docker exec sketch-backend cat /sys/fs/cgroup/cpu.stat
 The same oha command, with `-z 5s`, ran first as the warm-up. Connections were four times the streams open at once: 1,920 at 2,000 a second, 384 at 400, 288 at 300.
 
 </details>
+
+## Start-up, idle memory and image size
+
+Measured together on 2026-12-27, by plan step 3.4's command ([0034](../spec/decisions/0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md)), on the machine named at the top of this page. These replace the numbers taken by hand as each backend was built:
+
+```text
+docker compose run --rm footprint
+```
+
+| Backend | Starts | Ready after, ms | Of it, after Docker's answer, ms | Idle memory, MiB | Image, unpacked, MiB |
+|---|---|---|---|---|---|
+| `python-fastapi` | 10 | 656.4 (577.7 to 2687.5) | 571.8 (469.8 to 2265.6) | 46.0 (46.0 to 46.0) | 182.4 |
+| `go-nethttp` | 10 | 112.5 (76.6 to 221.4) | 1.6 (0.9 to 4.5) | 1.7 (1.7 to 1.7) | 12.8 |
+| `go-gin` | 10 | 206.8 (82.6 to 369.6) | 3.5 (1.0 to 7.1) | 2.4 (2.4 to 2.6) | 31.9 |
+
+- **How:** each start is a new container, timed from asking Docker to start it until `/api/health/ready` answers 200. Idle memory is read 5 s later, in the last three starts. The image is the bytes of `docker export`. It took about 95 s, with the backends on cores 2 and 3, from commit `77287e9`: `runs/20261227T195308Z-footprint.json`.
+- **Read the time after Docker's answer.** Docker's own work took 75 to 422 ms, more than a Go server's whole start, so Gin's 207 ms against `net/http`'s 113 is Docker's variation, not Gin's. Both Go servers were ready within 7.1 ms of Docker's answer.
+- **Python's first start took 2.7 s,** and the nine after it 578 to 800 ms. Its files weren't in the machine's cache yet, most likely; that isn't checked.
 
 ## The upstream client
 

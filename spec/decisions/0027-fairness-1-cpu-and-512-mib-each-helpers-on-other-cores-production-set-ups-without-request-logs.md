@@ -79,11 +79,11 @@ Every backend runs with 1 CPU of time and 512 MiB, on cores of its own when the 
 
 ## Assumptions to verify
 
-- [ ] A log line per request costs a backend a measurable share of its CPU. On the Mac it didn't show above the noise; to measure with plan step 3.4's CPU sampling.
-- [ ] Go's two threads under a 1-CPU quota aren't throttled enough to change its tail. On the Mac, the quota and a pinned core gave the same medians; plan step 3.4.
+- [ ] A log line per request costs a backend a measurable share of its CPU. On the Mac it didn't show above the noise. Runs record the CPU since plan step 3.4; to measure on native Linux.
+- [ ] Go's two threads under a 1-CPU quota aren't throttled enough to change its tail. On the Mac, the quota and a pinned core gave the same medians, and at 100 and 200 streams a second Go was held back in 0 to 0.3% of periods ([runner](../../docs/runner.md#the-check-on-2026-12-27)). Higher rates are still to check, with the next full pass.
 - [ ] What a container prints is handled outside its CPU limit. Unchecked.
 - [x] Compose 2.38.2, the one in CI, accepts an empty `cpuset`. To check in CI, in this step. *2026-11-17: yes. CI's run [43996356345](https://github.com/fkuhne/api-langs-bench/actions/runs/43996356345), on commit `cb64dfc`, printed "Docker Compose version v2.38.2", and its `docker compose run --rm conformance` started the suite's container with `HELPER_CPUSET` unset; the suite passed its 633 checks.*
-- [ ] 512 MiB binds no backend at these rates, as [0020](0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md) assumes. Plan step 3.4.
+- [ ] 512 MiB binds no backend at these rates, as [0020](0020-the-first-numbers-a-ladder-of-rates-under-provisional-limits-three-passes.md) assumes. At 100 and 200 streams a second the highest was 71.9 MiB, on 2026-12-27; the higher rates are still to check, with the next full pass.
 
 ## Learned while building it
 

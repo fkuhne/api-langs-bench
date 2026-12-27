@@ -43,20 +43,20 @@ Run files with this are schema 9.
 |---|---|
 | The kernel's files | Exact, but they need a mount of the host's `/sys/fs/cgroup`, whose layout depends on Docker's cgroup driver. Not tried on Docker Desktop. |
 | `docker stats` | One reading takes 2 s, so a 30 s run would get about 14. |
-| CPU as a percentage alone | It says little at different rates. The CPU time of a request compares backends at any rate they keep. |
+| CPU as a percentage alone | It says little at different rates. The CPU time of a request, given beside it, compares backends at the same rate. |
 | Start-up in every run | Each run starts a new container, so it would come free. But Compose's own work and its one-second health polling would be in it. |
 | The runner takes the healthchecks' cost off | It differs by backend and by run, and a peak can't be corrected. |
 
 ## Consequences
 
 - A spike in memory between two readings, 100 ms apart, is missed. A backend killed for its memory is still told by its exit.
-- The CPU of a request holds everything the container did, its runtime's background work included. At low rates, that share is larger.
+- **A request's CPU time depends on the rate,** so backends compare only at the same one. Python's fell from 8.1 ms at 50 streams a second to 3.2 ms at 200 ([runner](../../docs/runner.md#the-check-on-2026-12-27)).
 - A new language's healthcheck may be as costly as it likes: it no longer counts, except in the first second of a start.
 - Runs before schema 9 have no such numbers, and ran with a healthcheck inside most of them.
 
 ## Assumptions to verify
 
-- [ ] The numbers agree with `docker stats`. To check once by hand (R11).
+- [x] The numbers agree with `docker stats`. To check once by hand (R11). *2026-12-27: memory within 0.2 MiB, and CPU within 4.2 points of a CPU's 100, over four runs ([runner](../../docs/runner.md#the-check-on-2026-12-27)).*
 - [ ] Reading ten times a second doesn't change what a run measures. Docker's daemon does the work, on no pinned core.
 - [ ] Docker Desktop on Windows gives the same fields. It runs cgroup v2 in WSL 2; the code needs cgroup v2, and fails at the first reading without it.
 

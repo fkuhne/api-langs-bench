@@ -201,13 +201,74 @@ Before the probe was built, a sketch of it picked how. It's not a set of runs: n
 - **Python's stalls show in its lateness.** At 100 a second, some streams' third token, due at 70 ms, came 74 to 177 ms late, and one request reached the fake server 160 ms after it was sent. Matching each leave to its log line by when its answer started then failed for 6 of 190 streams, so the probe labels each stream it will leave.
 - **The wall clock can't time a leave across containers.** The VM's wall clock stepped against the monotonic clock by 101 ms in Gin's run with no load, and by 115 ms in Python's, each during one probe stream. The monotonic clock is the same in every container: six containers, from two images, read it within 0.06 ms of each other.
 
+## Resources
+
+Built in plan step 3.4 ([0034](../spec/decisions/0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md)). While the load is sent, the runner asks Docker ten times a second what the backend uses, and the upstream when it's a container of its own. It adds no running time. No healthcheck falls in a run: each one runs a process inside the container, and Python's costs about 180 ms of CPU.
+
+**What a run's file holds,** under `resources`, for each container:
+
+| Field | What it says |
+|---|---|
+| `reads`, `seconds` | How many readings, and the time from the first to the last. A backend killed during the run has fewer |
+| `memory_bytes.first`, `.median`, `.max` | The memory in use, counted as `docker stats` does: without the file cache the kernel would drop first. A spike between two readings is missed |
+| `memory_bytes.max_by_kind` | What the highest was made of: `anon`, the process's own memory; `file`, files' pages in use; `sock`, sockets' buffers; and `rest`, the kernel's other structures |
+| `cpu.seconds`, `.user_s`, `.system_s` | The CPU time used, and its split between the program and the kernel working for it |
+| `cpu.cpus` | The CPUs used on average: 1 is one CPU busy throughout, a backend's limit |
+| `cpu.ms_per_request` | The CPU time over the answers given, the probe's included |
+| `cpu.periods`, `.throttled_periods`, `.throttled_s` | The 100 ms periods in which the container ran, those in which it used its share up and was held back until the next, and for how long, over all its threads. 0 without a limit |
+
+**Start-up, idle memory and image size** don't depend on the load, so `docker compose run --rm footprint` measures them apart: [backends](backends.md#start-up-idle-memory-and-image-size).
+
+### The check, on 2026-12-27
+
+13 runs and one of `footprint`, on the Mac below, each run once. They check the measuring; they aren't results. `stream-20` ran through the fake server at 200 and at 100 a second, and for Python also from its in-process fake at 50, 100 and 200. Then `whole-20` went to `net/http` at 7,250 a second, a rate that had filled its memory before.
+
+| `stream-20` | At | p50, ms | CPUs used | CPU a request, ms | Held back, % of periods | Highest memory, MiB |
+|---|---|---|---|---|---|---|
+| Python, through the fake server | 100/s | 243.5 | 0.52 | 5.27 | 0 | 51.7 |
+| | 200/s, not kept | 265.5 | 0.86 | 4.86 | 21.5 | 71.9 |
+| `net/http`, through the fake server | 100/s | 241.6 | 0.28 | 2.85 | 0 | 12.1 |
+| | 200/s | 241.9 | 0.45 | 2.26 | 0 | 20.6 |
+| Gin, through the fake server | 100/s | 241.7 | 0.28 | 2.80 | 0 | 14.3 |
+| | 200/s | 244.9 | 0.49 | 2.49 | 0.3 | 23.6 |
+| The fake server alone, no limit | 100/s | 241.0 | 0.17 | 1.67 | n/a | 10.0 |
+| | 200/s | 241.0 | 0.25 | 1.26 | n/a | 15.8 |
+| Python, from its in-process fake | 50/s | 244.0 | 0.40 | 8.07 | 0 | 47.4 |
+| | 100/s | 245.5 | 0.62 | 6.26 | 0 | 48.9 |
+| | 200/s | 243.9 | 0.62 | 3.15 | 0 | 51.2 |
+
+**It agrees with `docker stats`,** which read every 2 s beside the four runs at 200 a second:
+
+| | CPU: `docker stats`, mean | CPU: the run's file | Highest memory, MiB: `docker stats` | The run's file |
+|---|---|---|---|---|
+| Python | 82.8% | 85.6% | 71.7 | 71.9 |
+| `net/http` | 49.0% | 44.8% | 20.4 | 20.6 |
+| Gin | 49.5% | 49.2% | 23.6 | 23.6 |
+| The fake server alone | 22.7% | 25.0% | 15.8 | 15.8 |
+
+**What it showed:**
+- **A request's CPU time depends on the rate.** Python's, from its in-process fake, fell from 8.07 ms at 50 a second to 3.15 ms at 200. Compare backends at the same rate only. Why it falls isn't checked: a busier server may do more each time it wakes, or macOS may give the VM faster cores.
+- **On this Mac it doesn't repeat well either.** At 100 a second Python took 5.27 ms through the fake server and 6.26 ms from its in-process fake, though the first is more work.
+- **At 100 a second through the fake server, Python took 1.8 times the CPU of either Go server,** one run each.
+- **What fills a Go server's container: the kernel's memory, on top of Go's.** At 7,250 a second, `net/http` was killed 12.8 s into the load. At its highest, 514.7 MiB, 454.0 were the process's own, within its `GOMEMLIMIT` of 460. Sockets' buffers took 25.9, and the kernel's other structures 34.9: 60.8 together, where the limit leaves 52. It used 0.99 of its CPU, and was held back in 98% of periods. That's one run.
+- **Python at 200 a second through the fake server fell behind with CPU to spare on average:** 0.86 used, but held back in 21.5% of periods. `docker stats` showed its CPU swing between 60% and 105% during the load, so an average alone hides a backend at its limit.
+
+**How it ran:**
+- **Machine:** an Apple M3 with 8 cores and 8 GB, on macOS 14.3, on power; Docker 29.5.2 in Colima's VM, with 4 CPUs and 5 GiB. The backends ran on cores 2 and 3, the helpers on 0 and 1.
+- **Commands:** with `BACKEND_CPUSET=2,3` and `HELPER_CPUSET=0,1`,
+  - `docker compose run --rm runner --upstream fake-server --workload stream-20 --rate 200 --passes 1`, then the same at `--rate 100`;
+  - `… --upstream fake --workload stream-20 --rate 50 --rate 100 --rate 200 --backend python-fastapi --passes 1`;
+  - `… --upstream fake-server --workload whole-20 --rate 7250 --backend go-nethttp --passes 1`.
+- **Files:** schema 9, all with `"dirty": false`: `runs/20261227T195452Z-python-fastapi-fake-server-stream-20-200rps.json` to `runs/20261227T200726Z-fake-server-alone-whole-20-7250rps.json`. The four at 200 a second through the fake server are from commit `77287e9`, whose files lack `resources`' `seconds`; the other nine are from `e9b23a6`.
+- **Left out:** three runs at 7,250 a second, deleted before they were committed. The code of `77287e9` spread a killed backend's CPU over the whole 30 s; `e9b23a6` fixed it, and `net/http` ran again. In them, Gin was killed during its warm-up, so it has no numbers.
+
 ## A run's file
 
 `runs/<the start, in UTC>-<the target>-<the workload>-<the load>.json`, written once and never edited. The target is the backend and its upstream, such as `go-gin-fake-server`, or an upstream alone, such as `fake-server-alone`. The workload is its name, such as `stream-long`. The load is a rate, such as `500rps`, or `30x1` for 30 requests one at a time. It holds:
 
 | Field | What |
 |---|---|
-| `schema` | 8. Runs made before 2026-12-20 are 7: their `timed.joined` counts tokens in the same read, which reads 0 ([0032](../spec/decisions/0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)); their histograms give the gaps under 1 ms. Runs made before 2026-12-17's probe are 6: without `stream`, and oha sent the whole rate. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
+| `schema` | 9. Runs made before 2026-12-27 are 8: without `resources`, and with a healthcheck inside most of them. Runs made before 2026-12-20 are 7: their `timed.joined` counts tokens in the same read, which reads 0 ([0032](../spec/decisions/0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md)); their histograms give the gaps under 1 ms. Runs made before 2026-12-17's probe are 6: without `stream`, and oha sent the whole rate. Runs made before 2026-12-17's `GOMEMLIMIT` are 5: without `go_memory_limit`, and the Go backends ran without the limit. Runs made before plan step 3.2, on 2026-12-15, are 4: without the open files, the workload in their names, `rate_from`, `stopped`, `asleep_s`, or the load generator's ports. Runs made before plan step 3.1, on 2026-11-16, are 3: without the cores. Runs made before 2026-11-13 are 2: no upstream in their names, and `upstream` as a word. The first three, of plan step 1.6, are 1: no limits, no pass, and no rate in their names |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
 | `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default; and `go_memory_limit`, Go's soft memory limit from the container's settings, such as `460MiB`, null for any other backend. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
@@ -222,7 +283,9 @@ Before the probe was built, a sketch of it picked how. It's not a set of runs: n
 | `oha` | oha's whole output |
 | `stream` | What the probe saw, in a streamed run at 20 requests a second or more; null otherwise. [Stream behaviour](#stream-behaviour) says what each field means |
 
-**What the file doesn't hold yet:** the backend's memory and CPU use, plan step 3.4's. Nor each event's time: the probe keeps what it saw summed up. Timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+| `resources` | What the backend used while the load was sent, and the upstream when it's a container of its own; null for one there isn't, or one killed before the load. And `machine`: how busy all its CPUs were, from 0 to 1, and the share its host kept from it. [Resources](#resources) says what each field means |
+
+**What the file doesn't hold:** each event's time. The probe keeps what it saw summed up. Timing numbers from a Mac never reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
 
 ## Reading a table of runs
 
@@ -268,7 +331,7 @@ How to read a row:
 - **A wide range in brackets** says the passes disagreed: something disturbed one of them, on the machine or in the backend.
 - **The difference of two medians isn't the median of each request's difference.** It describes the typical request, and says nothing of the tail. Each event's own time is the probe's: see its table, below.
 
-In a streamed workload, a third table gives what [the probe](#stream-behaviour) saw of each target's streams, at the same rates. Each number is the median over the passes, with their range:
+In a streamed workload, a second table gives what [the probe](#stream-behaviour) saw of each target's streams, at the same rates. Each number is the median over the passes, with their range:
 
 | Column | What it says |
 |---|---|
@@ -278,6 +341,16 @@ In a streamed workload, a third table gives what [the probe](#stream-behaviour) 
 | Leave seen p50, p99, ms | Through the fake server: how long after a client left the fake server saw it |
 | Not stopped | Leaves the fake server never saw, over all the passes: their backend read the answer to its end |
 | Most tokens past the client's last | The most tokens the fake server had sent past the client's last token when it saw the client leave, over all the passes |
+
+Another table gives what each target [used](#resources), at the same rates. For the upstream alone, that's the upstream's own use:
+
+| Column | What it says |
+|---|---|
+| CPUs used | On average, over the load. 1.00 is a backend's whole limit |
+| CPU a request, ms | The CPU time of each answer. Compare it at the same rate only |
+| Held back, % of periods | How often the CPU limit stopped the backend until the next 100 ms period; "none" without a limit |
+| Memory, median and highest, MiB | As `docker stats` counts it, read ten times a second. A backend's limit is 512 |
+| Of it, the process's own; Sockets' buffers | What the highest was made of. The rest is files and the kernel's own structures |
 
 ## The load generator, measured alone
 
@@ -714,12 +787,12 @@ What the runs show:
 What these runs show:
 - **Every request got a 200 and a whole answer.** Each backend's 30 answers came to the same bytes in every pass, so the seed held: 911 bytes each from Python and `net/http`, and 869 from Gin, whose events leave out the space after each colon, as the event-stream format allows (our run of both servers).
 - **Through llama.cpp, a backend's cost doesn't show here either.** llama.cpp alone took 359.3 to 378.4 ms at the median, and the backends' added time ranged from -15.0 to +171.8 ms. Through the fake server, no backend added more than 5.5 ms where it kept up.
-- **Three runs were slower for most of their requests:** Python's passes 2 and 3, and Gin's pass 3. Their p50 was 519.5 to 550.2 ms, and their first token 54.6 to 60.7 ms, against 356.0 to 396.6 ms and 31.1 to 34.3 ms in the other runs. Their fastest requests took 343.4 to 361.4 ms, near the other runs' 335.6 to 348.4, so the slowdown came during each run. A slowdown that large, first token included, is the model's own, not the backend's. Why it slowed isn't known: a run doesn't record the machine's load yet (plan step 3.4).
+- **Three runs were slower for most of their requests:** Python's passes 2 and 3, and Gin's pass 3. Their p50 was 519.5 to 550.2 ms, and their first token 54.6 to 60.7 ms, against 356.0 to 396.6 ms and 31.1 to 34.3 ms in the other runs. Their fastest requests took 343.4 to 361.4 ms, near the other runs' 335.6 to 348.4, so the slowdown came during each run. A slowdown that large, first token included, is the model's own, not the backend's. Why it slowed isn't known: these runs, made before plan step 3.4, don't record the machine's load.
 
 Beside the first numbers, made on the same machine six days before:
 - **From their in-process fakes, both Go servers are where they were,** within 0.2 ms at every rate both runs measured.
 - **Python's p50 at 100 a second is 0.3 ms later:** 243.5 ms, against 243.2. The fix to its fake's clock predicted about 0.5 ms (computed) ([0022](../spec/decisions/0022-the-python-fake-keeps-time-on-the-systems-monotonic-clock-not-uvloops.md)).
-- **Python's ceiling from its in-process fake is higher:** 345 to 359 a second at 500, against 281 to 317. Why isn't known: a run doesn't record the backend's CPU yet (plan step 3.4).
+- **Python's ceiling from its in-process fake is higher:** 345 to 359 a second at 500, against 281 to 317. Why isn't known: these runs, made before plan step 3.4, don't record the backend's CPU.
 
 What these numbers are:
 - **For development.** Docker Desktop runs its containers in a VM, WSL 2, so its timing numbers don't reach the report ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
@@ -763,7 +836,7 @@ What the runs show:
   - The next run, at 2,000 a second, kept its rate and its p50, 241.6 ms, but its p99 was 2,081.5 ms.
   - In passes 2 and 3, the same two runs had a p99 of 244.1 ms at most.
   - The timer probe before each read as in the other runs: 0.12 and 0.13 ms at the median.
-  - The cause is unknown: a run's file doesn't record the backend's CPU or the machine's load yet (plan step 3.4). The medians leave the stretch out, and the ranges show it.
+  - The cause is unknown: these runs, made before plan step 3.4, don't record the backend's CPU or the machine's load. The medians leave the stretch out, and the ranges show it.
 - **At 2,000 a second, Gin's p99 was 298.6 to 412.9 ms in all three passes,** against 243.2 and 244.1 ms for `net/http` in its two undisturbed passes. Below that rate nothing separates the two: the medians of their p50 and of their p99 are within 0.1 ms of each other.
 - **Python kept 100 a second only.** There its p50 was 243.2 ms, 2.2 to 2.3 ms above Go's. Its first byte came at 52.2 to 52.4 ms at the median, against 50.8 to 50.9 ms for Go, due at 50 ms.
 - **Above that, Python answered about 300 streams a second:** 281 to 317 at 500 a second, and 284 to 290 at 1,000. The rest waited in oha: at 500 a second the p50 was 6.0 to 8.1 s. At 2,000 a second, 981 to 1,135 requests in each run had no answer after 30 s. No run had a connection error. These runs' percentiles leave out the requests never sent ([reading a failed run](#a-check-of-the-ladder-on-2026-11-10)).
