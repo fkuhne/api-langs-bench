@@ -3,6 +3,7 @@ saved once (spec/decisions/0018, spec/decisions/0020, spec/decisions/0026, spec/
 
     docker compose run --rm runner [--upstream NAME]... [--workload NAME]... [--backend NAME]...
                                    [--rate N]... [--passes N]
+    docker compose run --rm runner --resume
 """
 
 import argparse
@@ -33,6 +34,7 @@ from bench.backends import (
     upstream_url,
     url,
 )
+from bench.campaign import Campaign, ResumeError, last
 from bench.ceiling import Ceiling, ceiling, next_rate, served
 from bench.compose import PROJECT_DIR, Compose
 from bench.pace import PROBE_GAP_MS, PROBE_SLEEPS, Tolerance
@@ -48,8 +50,9 @@ RUNS_DIR = Path("/runs")
 # generator's connections take their ports, and how long the machine slept (spec/decisions/0028);
 # 6 adds Go's memory limit (spec/decisions/0030); 7 adds what the probe saw of the streams
 # (spec/decisions/0031); 8 counts a token as joined by a gap under 1 ms (spec/decisions/0032); 9
-# adds the memory and CPU used (spec/decisions/0034).
-SCHEMA = 9
+# adds the memory and CPU used (spec/decisions/0034); 10 names the full run each run is part of
+# (spec/decisions/0035).
+SCHEMA = 10
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.
@@ -163,7 +166,12 @@ class Runner:
     clocks: Callable[[], tuple[float, float]] = lambda: (time.time(), time.monotonic())
 
     def run(
-        self, target: Target, workload: Load, run_pass: int = 1, rate_from: str = FROM_WORKLOAD
+        self,
+        target: Target,
+        workload: Load,
+        run_pass: int = 1,
+        rate_from: str = FROM_WORKLOAD,
+        campaign: Campaign | None = None,
     ) -> Path:
         """One run: `workload` against `target`, no other backend running. The backend and the
         fake server each start in a new container, with the settings the workload asks."""
@@ -252,6 +260,8 @@ class Runner:
             "schema": SCHEMA,
             "id": f"{started:%Y%m%dT%H%M%SZ}-{target.name}-{sent.label}",
             "started_at": f"{started:%Y-%m-%dT%H:%M:%SZ}",
+            # The full run this one is part of, which `--resume` finds it by.
+            "campaign": campaign.described() if campaign else None,
             "pass": run_pass,
             "rate_from": rate_from,
             # How long the machine slept during the run, as far as the clocks tell.
@@ -289,6 +299,28 @@ class Runner:
             | {"machine": resources.machine(*used.ticks)},
         }
         return save(record, self.runs_dir)
+
+    def conditions(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        """What a run of the same target would have now, in the fields of `record` that a full
+        run's runs must share: its images, its limits, its cores and its machine. The backends and
+        the fake server must be running, as Compose starts them for the runner."""
+        docker = machine(self.compose, self.machine, Tolerance.of([0.0]))["docker"]
+        now: dict[str, Any] = {
+            "machine.description": self.machine,
+            "machine.docker": docker,
+            "load_generator.cores": self.cores(),
+        }
+        if record["backend"]:
+            service = record["backend"]["service"]
+            now["backend.image"] = self.compose.image(service)
+            now["backend.limits"] = self.compose.limits(service)
+        upstream = record["upstream"]["name"]
+        if upstream == LLAMA_CPP:
+            self.compose.start(LLAMA_CPP, {})
+        if upstream != IN_PROCESS:
+            now["upstream.image"] = self.compose.image(upstream)
+            now["upstream.limits"] = self.compose.limits(upstream)
+        return now
 
     def _closes(self, started: datetime) -> dict[str, stream_probe.Close]:
         """The fake server's lines for the probe's streams closed early: every line its container
@@ -679,35 +711,53 @@ def table(paths: Sequence[Path]) -> str:
     )
 
 
+def once(
+    runner: Runner,
+    campaign: Campaign,
+    target: Target,
+    load: Load,
+    run_pass: int,
+    rate_from: str,
+    out: Callable[[str], object],
+) -> list[Path]:
+    """One run of the full run `campaign`: the one it has saved, or a new one. Made again while
+    the machine sleeps through it, `TRIES` times at most, so there may be more than one."""
+    rate = load.rate if isinstance(load, Workload) else None
+    paths = list(campaign.saved.get((run_pass, target.name, load.name, rate), ()))
+    while not paths or (
+        len(paths) < TRIES and not _awake(json.loads(paths[-1].read_text(encoding="utf-8")))
+    ):
+        paths.append(runner.run(target, load, run_pass, rate_from, campaign))
+        out(f"pass {run_pass}, {summary(paths[-1])}")
+    return paths
+
+
 def measure(
     runner: Runner,
+    campaign: Campaign,
     target: Target,
     workload: Workload,
-    rates: Sequence[int] | None,
     run_pass: int,
     out: Callable[[str], object],
 ) -> list[Path]:
-    """`workload` against `target` at each of `rates`, lowest first. Without `rates`, at the
-    workload's own, then at each rate the ceiling's search chooses, until it finds the ceiling
-    (spec/decisions/0028)."""
+    """`workload` against `target` at each rate `campaign` names, lowest first. When it names
+    none, at the workload's own, then at each rate the ceiling's search chooses, until it finds the
+    ceiling (spec/decisions/0028)."""
+    rates = campaign.options["rate"]
     paths: list[Path] = []
     tried: dict[int, bool] = {}
 
-    def once(rate: int, rate_from: str) -> None:
-        for _ in range(TRIES):
-            paths.append(runner.run(target, workload.at(rate), run_pass, rate_from))
-            out(f"pass {run_pass}, {summary(paths[-1])}")
-            record = json.loads(paths[-1].read_text(encoding="utf-8"))
-            if _awake(record):
-                break
+    def at(rate: int, rate_from: str) -> None:
+        paths.extend(once(runner, campaign, target, workload.at(rate), run_pass, rate_from, out))
+        record = json.loads(paths[-1].read_text(encoding="utf-8"))
         tried[rate] = served(record["results"], workload.due_ms)
 
     for each in sorted(rates or workload.rates):
-        once(each, FROM_OPTION if rates else FROM_WORKLOAD)
+        at(each, FROM_OPTION if rates else FROM_WORKLOAD)
     if rates:
         return paths
     while (chosen := next_rate(tried)) is not None:
-        once(chosen, FROM_SEARCH)
+        at(chosen, FROM_SEARCH)
     found = ceiling(tried)
     out(f"pass {run_pass}, {target.name}, {workload.name}: ceiling {found} requests a second")
     return paths
@@ -748,18 +798,44 @@ def main(
     parser.add_argument(
         "--passes",
         type=int,
-        default=PASSES,
         help=f"how many times to run every backend at every rate (default: {PASSES})",
     )
-    options = parser.parse_args(arguments)
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="go on with the last full run from where it stopped, with the options it was asked "
+        "with. It takes no other option",
+    )
+    asked = vars(parser.parse_args(arguments))
+    resume = asked.pop("resume")
+    if resume and any(value is not None for value in asked.values()):
+        parser.error("--resume takes no other option: it uses those of the run it resumes")
     runner = runner or Runner(Compose(), machine=os.environ.get(MACHINE_SETTING) or None)
-    backends = list(dict.fromkeys(options.backend or BACKENDS))
-    workloads = [WORKLOAD_NAMES[name] for name in dict.fromkeys(options.workload or WORKLOAD_NAMES)]
-    paths = []
+    if resume:
+        try:
+            campaign = last(runner.runs_dir, SCHEMA, runner.conditions)
+        except ResumeError as error:
+            out(str(error))
+            return 1
+        out(f"resuming {campaign.id}: {sum(map(len, campaign.saved.values()))} runs saved so far")
+    else:
+        # What was asked, spelled out, so a later default can't change a run that's resumed.
+        chosen = {
+            "upstream": list(dict.fromkeys(asked["upstream"] or DEFAULT_UPSTREAMS)),
+            "workload": list(dict.fromkeys(asked["workload"] or WORKLOAD_NAMES)),
+            "backend": list(dict.fromkeys(asked["backend"] or BACKENDS)),
+            "rate": asked["rate"],
+            "passes": PASSES if asked["passes"] is None else asked["passes"],
+        }
+        campaign = Campaign(f"{runner.now():%Y%m%dT%H%M%SZ}", chosen)
+    options = campaign.options
+    workloads = [WORKLOAD_NAMES[name] for name in options["workload"]]
+    paths: list[Path] = []
+    code = 0
     try:
-        for run_pass in range(1, options.passes + 1):
-            for upstream in options.upstream or DEFAULT_UPSTREAMS:
-                targets = [Target(backend, upstream) for backend in backends]
+        for run_pass in range(1, options["passes"] + 1):
+            for upstream in options["upstream"]:
+                targets = [Target(backend, upstream) for backend in options["backend"]]
                 if upstream != IN_PROCESS:
                     # The upstream alone, which the backends' added time is worked out against.
                     targets.append(Target(None, upstream))
@@ -768,18 +844,23 @@ def main(
                 order = targets[turn:] + targets[:turn]
                 if upstream == LLAMA_CPP:
                     for target in order:
-                        paths.append(runner.run(target, LLAMA_20, run_pass))
-                        out(f"pass {run_pass}, {summary(paths[-1])}")
+                        paths += once(
+                            runner, campaign, target, LLAMA_20, run_pass, FROM_WORKLOAD, out
+                        )
                     continue
                 for workload in workloads:
                     for target in order:
-                        paths += measure(runner, target, workload, options.rate, run_pass, out)
+                        paths += measure(runner, campaign, target, workload, run_pass, out)
+    except KeyboardInterrupt:
+        out("stopped: `docker compose run --rm runner --resume` goes on from here")
+        # What a shell gives for Ctrl-C.
+        code = 130
     finally:
         runner.restore()
         if paths:
             out("")
             out(table(paths))
-    return 0
+    return code
 
 
 if __name__ == "__main__":  # pragma: no cover

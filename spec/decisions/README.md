@@ -55,3 +55,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0032](0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md) | A token closer than 1 ms to the one before counts as joined | Accepted | 2026-12-20 |
 | [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md) | Rust, Java and JavaScript before the first report, the remote upstream and conversations after | Accepted | 2026-12-27 |
 | [0034](0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md) | Resources: read from Docker's API in every run, and a short command for start-up | Accepted | 2026-12-27 |
+| [0035](0035-a-stopped-full-run-goes-on-with-resume-from-what-its-own-files-say.md) | A stopped full run goes on with `--resume`, from what its own runs' files say | Accepted | 2026-12-27 |

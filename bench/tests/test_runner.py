@@ -18,7 +18,7 @@ from bench import oha, resources
 from bench import probe as stream_probe
 from bench.backends import NO_HEALTHCHECKS
 from bench.ceiling import served
-from bench.compose import LIMITS_FORMAT, Compose
+from bench.compose import LIMITS_FORMAT
 from bench.runner import (
     LoadError,
     Runner,
@@ -211,40 +211,6 @@ class Capacity(Oha):
         )
 
 
-@pytest.fixture
-def docker() -> Docker:
-    return Docker()
-
-
-@pytest.fixture
-def load() -> Oha:
-    return Oha()
-
-
-@pytest.fixture
-def sampler() -> Sampler:
-    return Sampler()
-
-
-@pytest.fixture
-def runner(docker: Docker, load: Oha, sampler: Sampler, tmp_path: Path) -> Runner:
-    return Runner(
-        compose=Compose(Path("/repo"), run=docker, environment={}),
-        runs_dir=tmp_path,
-        machine="A test machine",
-        load=load,
-        size=lambda to, load: 865,
-        now=lambda: datetime(2026, 11, 9, 21, 30, 5, tzinfo=UTC),
-        probe=lambda: [1.0, 2.0, 3.0],
-        repository=lambda: {"commit": "0ed94a9", "dirty": False},
-        cores=lambda: [0, 1],
-        network=lambda: NETWORK,
-        clocks=lambda: (1000.0, 50.0),
-        streams=sampler,
-        watch=watching,
-    )
-
-
 GIN = Target("go-gin", "fake")
 GIN_VIA_SERVER = Target("go-gin", "fake-server")
 SERVER_ALONE = Target(None, "fake-server")
@@ -370,9 +336,10 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 9,
+        "schema": 10,
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
+        "campaign": None,
         "pass": 2,
         "rate_from": "workload",
         "asleep_s": 0.0,
@@ -718,8 +685,8 @@ def test_main_runs_only_what_is_named(runner: Runner, tmp_path: Path) -> None:
     main(arguments, ticking(runner), lambda line: None)
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "20261109T213000Z-go-nethttp-fake-whole-20-50rps.json",
-        "20261109T213001Z-go-nethttp-fake-whole-20-500rps.json",
+        "20261109T213001Z-go-nethttp-fake-whole-20-50rps.json",
+        "20261109T213002Z-go-nethttp-fake-whole-20-500rps.json",
     ]
 
 
