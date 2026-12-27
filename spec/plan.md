@@ -50,6 +50,30 @@ The work, as small steps in order. Each step names the decision records it depen
 - [ ] 3.4 **Resources:** memory, CPU, image size and start-up time, and how they're sampled.
 - [ ] 3.5 **The runner, complete:** every backend, upstream and workload, resumable, each run saved once with what it ran on.
 
+The phases below run in the order they're written, not by number: the new languages, then the web UI and the first report ([0033](decisions/0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md)). The numbers stay, since the records and notes use them.
+
+## Phase 7: More languages
+
+One backend per language, each passing the conformance suite and its own gates, under the same limits. *Choices,* at each step: the framework, the HTTP client and the gates' tools, from the ecosystem's own documentation.
+
+- [ ] 7.1 **The `add-language` skill:** what a new backend needs, written from what Python and Go taught.
+- [ ] 7.2 **Rust.**
+- [ ] 7.3 **Java.**
+- [ ] 7.4 **JavaScript,** on Node.js 26.
+
+## Phase 6: The web UI and the report
+
+- [ ] 6.1 **The web UI:** the runs, one run, and the backends compared with charts; starting a run through the same runner, and staying quiet during it ([0007](decisions/0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md)). *Choices:* its stack; how it starts a run.
+- [ ] 6.2 **The first full run and the report,** on five languages: every number with its run and its machine, run on two machines. The timing numbers come from native Linux ([0015](decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+
+## After the first report
+
+Phases 4 and 5, below, then, in an order picked then:
+- **C++.**
+- **More than one framework or runtime per language.**
+- **The developer's side:** lines of code, dependencies, build time, what was hard.
+- **The post,** on LinkedIn and X.
+
 ## Phase 4: A remote upstream
 
 - [ ] 4.1 **The imitation:** the fake server over HTTPS behind a network emulator, with the latency, jitter and bandwidth of a remote API ([0006](decisions/0006-a-remote-upstream-ollama-cloud-beside-a-local-imitation.md)). The emulator is measured on its own first. *Choices:* the emulator, such as Toxiproxy; and its settings, perhaps taken from Ollama Cloud's own timings.
@@ -60,19 +84,5 @@ The work, as small steps in order. Each step names the decision records it depen
 
 - [ ] 5.1 **The contract, extended:** ai-bootstrap's conversations in text, and one schema in plain SQL, shared by every backend ([0005](decisions/0005-conversations-on-postgresql-as-version-1s-last-backend-phase.md)). *Choices:* what of ai-bootstrap's conversations to keep; how the migrations run.
 - [ ] 5.2 **PostgreSQL in Compose,** pinned and sized, measured on its own to show it isn't the bottleneck, and reset and seeded before each run.
-- [ ] 5.3 **The Python and Go stores,** and the conformance suite extended. *Choices:* each language's driver, and whether to use an ORM.
+- [ ] 5.3 **Every backend's store,** and the conformance suite extended. *Choices:* each language's driver, and whether to use an ORM.
 - [ ] 5.4 **The conversation workloads:** the history's read before the first token, storing the turn after it, more streams than database connections, and listing conversations as a plain-database baseline.
-
-## Phase 6: The web UI and the report
-
-- [ ] 6.1 **The web UI:** the runs, one run, and the backends compared with charts; starting a run through the same runner, and staying quiet during it ([0007](decisions/0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md)). *Choices:* its stack; how it starts a run.
-- [ ] 6.2 **The first full run and the report:** every number with its run and its machine, run on two machines. The timing numbers come from native Linux ([0015](decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
-
-## Next
-
-After version 1, in an order picked then:
-- **The `add-language` skill,** written from what Python and Go taught.
-- **Rust, Java, JavaScript and C++,** one at a time.
-- **More than one framework or runtime per language.**
-- **The developer's side:** lines of code, dependencies, build time, what was hard.
-- **The post,** on LinkedIn and X.

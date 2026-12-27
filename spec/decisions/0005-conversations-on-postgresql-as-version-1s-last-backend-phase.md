@@ -1,6 +1,6 @@
 # 0005. Conversations on PostgreSQL, as version 1's last backend phase
 
-- Status: Proposed
+- Status: Proposed; its timing superseded by [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md): after the first report
 - Date: 2026-11-06
 
 ## Context

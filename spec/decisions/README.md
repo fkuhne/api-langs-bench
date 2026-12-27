@@ -22,7 +22,7 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | # | Decision | Status | Date |
 |---|---|---|---|
 | [0001](0001-work-from-a-spec-and-record-every-decision.md) | Work from a spec and record every decision | Accepted | 2026-11-06 |
-| [0002](0002-start-with-python-and-go-then-add-languages-one-at-a-time.md) | Start with Python and Go, then add languages one at a time | Proposed | 2026-11-06 |
+| [0002](0002-start-with-python-and-go-then-add-languages-one-at-a-time.md) | Start with Python and Go, then add languages one at a time | Superseded by [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md) | 2026-11-06 |
 | [0003](0003-every-backend-implements-ai-bootstraps-chat-api.md) | Every backend implements ai-bootstrap's chat API | Accepted | 2026-11-06 |
 | [0004](0004-three-local-upstreams-llama-cpp-a-fake-server-and-an-in-process-fake.md) | Three local upstreams: llama.cpp, a fake server and an in-process fake | Proposed | 2026-11-06 |
 | [0005](0005-conversations-on-postgresql-as-version-1s-last-backend-phase.md) | Conversations on PostgreSQL, as version 1's last backend phase | Proposed | 2026-11-06 |
@@ -53,3 +53,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0030](0030-the-go-backends-set-gomemlimit-10-under-their-memory-limit-from-a-setting-in-compose.md) | The Go backends set GOMEMLIMIT 10% under their memory limit, from a setting in Compose | Accepted | 2026-12-17 |
 | [0031](0031-stream-behaviour-a-probe-of-our-own-rides-on-every-streamed-run-and-leaves-are-timed-on-the-monotonic-clock.md) | Stream behaviour: a probe of our own rides on every streamed run, and leaves are timed on the monotonic clock | Accepted; superseded in part by [0032](0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md) | 2026-12-17 |
 | [0032](0032-a-token-closer-than-1-ms-to-the-one-before-counts-as-joined.md) | A token closer than 1 ms to the one before counts as joined | Accepted | 2026-12-20 |
+| [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md) | Rust, Java and JavaScript before the first report, the remote upstream and conversations after | Accepted | 2026-12-27 |

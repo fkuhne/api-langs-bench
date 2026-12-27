@@ -1,6 +1,6 @@
 # 0002. Start with Python and Go, then add languages one at a time
 
-- Status: Proposed
+- Status: Superseded by [0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md)
 - Date: 2026-11-06
 
 ## Context
@@ -36,3 +36,7 @@ Why these two, beyond the owner's choice:
 ## Sources
 
 - The owner's brief and interview, 2026-11-05 and 2026-11-06.
+
+## Why it was superseded
+
+Python and Go did come first, and proved the harness. But the owner wants Rust, Java and JavaScript in the first report, not after it ([0033](0033-rust-java-and-javascript-before-the-first-report-the-remote-upstream-and-conversations-after.md)).
