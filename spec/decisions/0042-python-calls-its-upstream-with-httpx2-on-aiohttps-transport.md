@@ -7,7 +7,7 @@
 
 [0024](0024-each-backends-upstream-client-its-plain-http-client-one-pool-setting-no-retries.md) gave the Python backend httpx2 with its own connection pool, and turned aiohttp down as "reputed faster (unchecked)". Since then, Python has stalled for several seconds in some runs through the fake server, at rates it served in others, and the cause wasn't known ([runner](../../docs/runner.md#what-the-check-found)).
 
-**The cause is the pool.** For each request, and again as each answer ends, httpcore2 2.13.1 goes through every connection it holds, and asks the system whether each idle one is still open (`_assign_requests_to_connections`, read in our image). So a request costs more as connections grow, and a short delay opens more of them. The queue then feeds itself.
+**The likely cause is the pool.** For each request, and again as each answer ends, httpcore2 2.13.1 goes through every connection it holds, and asks the system whether each idle one is still open (`_assign_requests_to_connections`, read in our image). So a request costs more as connections grow, and a short delay opens more of them. The queue then feeds itself.
 
 **Measured on 2026-12-28,** on the owner's M3 in Colima's VM: `stream-20` through the fake server, 10 s of warm-up and then the seconds shown, one run each:
 
@@ -46,6 +46,8 @@ The CPU a request is computed from the container's counter over the run. At 150 
 
 - [x] It behaves the same. *Checked* on 2026-12-28: the backend's 154 tests and the conformance suite pass.
 - [ ] The stalls are gone at every rate it serves. Check in the full run: its ceilings agree from pass to pass, within the search's 5%.
+
+- [x] The gain holds in the runner's own runs. *Checked* on 2026-12-28: at 1,000 `stream-20` requests a second, the CPU a request went from 3.02 to 2.21 ms, and it now serves 500 ([runner](../../docs/runner.md#pythons-and-javas-fixes-checked)).
 
 ## Sources
 

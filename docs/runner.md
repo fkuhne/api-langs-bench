@@ -640,7 +640,7 @@ The runner's full tables are in its output, and every number in them is in the r
   - `whole-20` and `stream-20` at 200 a second, once each: both served, within 0.2 ms of each other.
   - `stream-long` at 40 a second, seven runs each: each image fell behind once, with a p99 of 9 to 10 s, and served the other six.
 
-  So the fix is the contract's, and saves a little at the median. The stalls of several seconds come with both versions. *Their cause was found on 2026-12-28:* httpx2's own connection pool, since replaced ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)).
+  So the fix is the contract's, and saves a little at the median. The stalls of several seconds come with both versions. *Their likely cause was found on 2026-12-28:* httpx2's own connection pool, since replaced ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)).
 - **The fake server alone served more than any backend through it:** 3,875 `stream-20` requests a second, 8,000 or more `whole-20`, and 662 `stream-long`, on two cores it shared with the load generator. So it held no backend back (R4).
 - **The 10 ms margin sets some ceilings.** Past some ceilings, the median rose a few milliseconds at a time while the load was kept:
   - Gin from its in-process fake, at `stream-20`: 241.9 ms at 4,000 a second, 246.7 at 5,000, 258.0 at 5,250, 257.0 at 5,500 and 273.3 at 6,000. With a 20 ms margin its ceiling would have been 5,500 or more (computed from these runs).
@@ -735,6 +735,39 @@ Two earlier checks, on 2026-12-15, found four faults in the runner, each fixed b
 - **Machine:** an Apple M3 with 8 cores and 8 GB, on macOS 14.3, on power; Docker 29.5.2 in Colima's VM, with 4 CPUs and 5 GiB. The backends ran on cores 2 and 3, the helpers on 0 and 1.
 - **Commands:** with `BACKEND_CPUSET=2,3` and `HELPER_CPUSET=0,1`, `docker compose run --rm runner --passes 1 --workload stream-20 --rate 100 --rate 1000 --rate 2000`. Then Java again, with its heap at 60%, at 500, 1,000 and 2,000, started from the [web UI](web-ui.md).
 - **Files:** schema 11, all with `"dirty": false`. The 39 of the first full run, `20261228T005707Z`, are from commit `96a08d4`. The nine of Java's second are from `995441c`. Java's rows above are from the second, but for its 100 a second.
+
+### The other workloads, later that day
+
+24 runs of the six backends through the fake server, one pass, and four of the fake server alone, on the same Mac, on battery this time. Commit `b22b4b6`, all with `"dirty": false`. Made with `--upstream fake-server --passes 1`, and `--workload stream-long --rate 200 --rate 1000`, then `--workload whole-20 --rate 500 --rate 1000`.
+
+| Backend | `whole-20` at 1,000/s: p50, ms | CPU a request, ms | `stream-long` at 200/s: p50, ms | CPU a request, ms | Highest memory, MiB |
+|---|---|---|---|---|---|
+| Rust, axum | 241.1 | 0.24 | 2,541.7 | 3.62 | 35 |
+| Go, `net/http` | 241.0 | 0.40 | 2,541.5 | 4.86 | 122 |
+| Go, Gin | 241.2 | 0.42 | 2,542.9 | 5.22 | 132 |
+| Node.js, Express | 241.1 | 0.43 | 2,578.9, late | 5.22 | 130 |
+| Java, Spring Boot | 241.1 | 0.50 | 3,069.1, late | 5.37 | 449 |
+| Python, FastAPI | 8,002.0, not kept | 2.17 | 20,370.0, not kept | 18.51 | 152 |
+
+- **At 1,000 `stream-long` a second, the fake server alone fell behind:** a p50 of 10,013 ms for answers due at 2,540. So the backends' numbers there aren't theirs, the memory kills of Rust and both Go servers included. The report leaves such rates out ([0043](../spec/decisions/0043-the-reports-tables-one-common-rate-and-no-rate-the-upstream-cant-serve-alone.md)).
+- **Streaming is what costs Java:** a whole answer took it a third of the CPU a stream did, at the same 1,000 a second.
+
+### Python's and Java's fixes, checked
+
+Python got another connection pool ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)), and Java stopped copying fields it doesn't read. 12 runs through the fake server, one each, on the same Mac on battery, from commit `432ad5c`, beside the earlier runs where there was one:
+
+| Backend | Load | p50 before, ms | After | CPU a request before, ms | After |
+|---|---|---|---|---|---|
+| Python | `stream-20`, 500/s | none | 244.5 | none | 1.88 |
+| | `stream-20`, 1,000/s, not kept | 11,276.9 | 9,072.7 | 3.02 | 2.21 |
+| | `stream-long`, 100/s, not kept | none | 5,296.8 | none | 11.69 |
+| | `stream-long`, 200/s, not kept | 20,370.0 | 18,382.7 | 18.51 | 13.69 |
+| Java | `stream-20`, 500/s | 241.9 | 241.7 | 1.44 | 1.40 |
+| | `stream-20`, 1,000/s, not kept | 6,920.8 | 7,423.3 | 1.43 | 1.45 |
+| | `stream-long`, 200/s, late | 3,069.1 | 2,859.1 | 5.37 | 5.30 |
+
+- **Python spends about a quarter less CPU on a request,** and serves 500 streams a second. On 2026-12-17, its ceiling there was 275. Its p99 at 500 is 1,340 ms, so it's near its new ceiling.
+- **Java's fix changed nothing that shows above the noise.** Its limit is its own: the garbage collector ([backends](backends.md#java-spring-boot)).
 
 ## Making the numbers
 
