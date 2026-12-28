@@ -1,6 +1,6 @@
 # The backends
 
-These backends serve [the contract](../contract/README.md) so far: Python on FastAPI, Go on its standard library's `net/http`, Go on Gin, and [Rust on axum](#rust-axum). This page says:
+These backends serve [the contract](../contract/README.md) so far: Python on FastAPI, Go on its standard library's `net/http`, Go on Gin, [Rust on axum](#rust-axum), and [Node.js on Express](#nodejs-express). This page says:
 - **how each is set up,** and which documentation that set-up follows. Each must be written the way its ecosystem recommends for production, so none wins or loses by an unusual configuration (R6);
 - **what was measured when each was built:** its image's size, how fast it starts, what it uses when idle, and how well its fake keeps time.
 
@@ -209,6 +209,17 @@ docker run --rm -i --network api-langs-bench_default python:3.14.8-slim-trixie \
 - **The production set-up:** one process, with a tokio worker thread for each CPU of the limit: 1. Cargo's release profile. Warnings and errors to stderr, through `tracing`, and no line per request.
 - **The image:** the binary on distroless's Debian 13 image with a C library, as `nonroot`, pinned by digest. The healthcheck is the binary's own `healthcheck` command.
 - **Started with** `docker compose up -d --wait rust-axum`, on `127.0.0.1:8004`.
+
+## Node.js: Express
+
+[`backends/node/`](../backends/node/), built in plan step 7.4 ([0037](../spec/decisions/0037-the-nodejs-backend-express-in-typescript-with-undici.md)).
+
+- **Versions:** Express 5.3.0, undici 8.14.1 and Zod 4.6.7, in TypeScript 6.0.3, on Node.js 26.15.1.
+- **The routes** ([`server.ts`](../backends/node/src/server.ts)): Express's router and its `express.json()`. Express has no server-sent events of its own, so each is one `response.write`, which waits when the client reads slowly. When the client leaves, the response's `close` stops the fake, or closes the upstream's connection.
+- **The upstream client** ([`upstream.ts`](../backends/node/src/upstream.ts)): one undici `Pool`, whose `connections` is `LLM_MAX_CONNECTIONS`.
+- **The production set-up:** one process, `NODE_ENV=production`, V8's heap at 75% of the container's memory, and no line per request.
+- **The image:** `node:26.15.1-trixie-slim` with the compiled JavaScript and the production dependencies, as `node`: 402 MB in `docker images`.
+- **Started with** `docker compose up -d --wait node-express`, on `127.0.0.1:8006`.
 
 ## The rule they all follow
 

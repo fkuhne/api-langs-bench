@@ -145,7 +145,7 @@ def rewritten(change: Callable[[dict[str, Any]], Any]) -> Callable[[Path], None]
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        (lambda r: r.update(schema=9), "was made with schema 9, and the runner writes 10"),
+        (lambda r: r.update(schema=9), "was made with schema 9, and the runner writes 11"),
         (
             lambda r: r["backend"].update(image="sha256:old"),
             "backend.image was 'sha256:old', and is now 'sha256:0b89'",

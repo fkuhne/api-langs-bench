@@ -81,6 +81,7 @@ def test_limits_are_what_docker_holds_the_container_to() -> None:
         "cpuset": "2,3",
         "open_files": {"soft": 1024, "hard": 65536},
         "go_memory_limit": "460MiB",
+        "runtime_options": None,
     }
     assert docker.calls[0][0] == [*BASE, "ps", "--quiet", "go-gin"]
     assert docker.calls[1][0] == [DOCKER, "inspect", "--format", LIMITS_FORMAT, "f198ed0e450c"]
@@ -95,6 +96,7 @@ def test_a_container_with_docker_s_defaults_has_no_cpuset_no_open_files_and_no_g
         "cpuset": None,
         "open_files": None,
         "go_memory_limit": None,
+        "runtime_options": None,
     }
 
 

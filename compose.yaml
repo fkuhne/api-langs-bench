@@ -41,6 +41,12 @@ x-go-environment: &go-environment
   <<: *backend-environment
   GOMEMLIMIT: ${GO_MEMORY_LIMIT:-460MiB}
 
+# The Node.js backend's settings: the contract's, and V8's heap at 75% of the container's memory, the
+# share Node.js's own documentation advises (spec/decisions/0037).
+x-node-environment: &node-environment
+  <<: *backend-environment
+  NODE_OPTIONS: --max-old-space-size-percentage=${NODE_HEAP_PERCENT:-75}
+
 services:
   # The Python backend: FastAPI on uvicorn (spec/decisions/0014).
   python-fastapi:
@@ -142,6 +148,32 @@ services:
       test:
         - CMD
         - /app/server
+        - healthcheck
+      start_period: 30s
+      start_interval: 1s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
+      timeout: 5s
+      retries: 3
+
+  # The Node.js backend, on Express (spec/decisions/0037): docker compose up -d --wait node-express
+  node-express:
+    build:
+      context: backends/node
+      target: runtime
+      additional_contexts:
+        contract: contract
+    environment: *node-environment
+    cpus: ${BACKEND_CPUS:-1}
+    mem_limit: ${BACKEND_MEMORY:-512m}
+    cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
+    ports:
+      - 127.0.0.1:${NODE_EXPRESS_PORT:-8006}:8000
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - dist/main.js
         - healthcheck
       start_period: 30s
       start_interval: 1s
@@ -303,6 +335,22 @@ services:
         && cargo clippy --locked --all-targets -- -D warnings
         && cargo llvm-cov --locked --fail-under-lines 90
 
+  # The Node.js backend's gates: docker compose run --rm node-checks
+  # After a dependency changes, run `docker compose build node-checks` first.
+  node-checks:
+    build:
+      context: backends/node
+      target: dev
+      additional_contexts:
+        contract: contract
+    profiles: [tools]
+    volumes:
+      # Each part of the source, since the image's own node_modules/ sits beside them.
+      - ./backends/node/src:/app/src:ro
+      - ./backends/node/tests:/app/tests:ro
+      - ./contract:/contract:ro
+    command: ["npm", "run", "check"]
+
   # The fake server's gates, the same as the Go backends': docker compose run --rm fake-server-checks
   fake-server-checks:
     build:
@@ -373,6 +421,8 @@ services:
         condition: service_healthy
       rust-axum:
         condition: service_healthy
+      node-express:
+        condition: service_healthy
       fake-server:
         condition: service_healthy
     volumes:
@@ -388,6 +438,7 @@ services:
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
       RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
+      NODE_EXPRESS_PORT: ${NODE_EXPRESS_PORT:-8006}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       LLAMA_PORT: ${LLAMA_PORT:-8020}
       LLAMA_MODEL_URL: ${LLAMA_MODEL_URL:-https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e20/Qwen3.5-0.8B-Q4_K_M.gguf}
@@ -398,6 +449,7 @@ services:
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
+      NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
 
@@ -425,6 +477,8 @@ services:
         condition: service_healthy
       rust-axum:
         condition: service_healthy
+      node-express:
+        condition: service_healthy
       fake-server:
         condition: service_healthy
     volumes:
@@ -439,11 +493,13 @@ services:
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
       RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
+      NODE_EXPRESS_PORT: ${NODE_EXPRESS_PORT:-8006}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       HEALTHCHECK_INTERVAL: ${HEALTHCHECK_INTERVAL:-30s}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
+      NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
       BENCH_MACHINE: ${BENCH_MACHINE:-}
@@ -505,6 +561,17 @@ services:
     volumes:
       - ./backends/rust:/src
     entrypoint: ["cargo"]
+
+  # The Node.js backend's package-lock.json, after a version changes in its package.json:
+  #   docker compose run --rm npm install --package-lock-only
+  # Then `docker compose build node-checks`.
+  npm:
+    image: node:26.15.1-trixie-slim
+    profiles: [tools]
+    volumes:
+      - ./backends/node:/app
+    working_dir: /app
+    entrypoint: ["npm"]
 
   # The fake server's module files, after a dependency changes:
   #   docker compose run --rm fake-server-mod tidy

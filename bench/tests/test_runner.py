@@ -62,6 +62,7 @@ BACKEND_LIMITS = {
     "cpuset": "2,3",
     "open_files": {"soft": 65536, "hard": 65536},
     "go_memory_limit": "460MiB",
+    "runtime_options": None,
 }
 
 
@@ -277,6 +278,7 @@ def test_the_upstream_alone_gets_the_load_a_backend_would_send_it(
             "cpuset": "0,1",
             "open_files": None,
             "go_memory_limit": None,
+            "runtime_options": None,
         },
         "stopped": None,
     }
@@ -336,7 +338,7 @@ def test_a_runs_file_says_what_ran_where_and_what_was_measured(runner: Runner) -
     assert path.name == "20261109T213005Z-go-gin-fake-stream-20-100rps.json"
     assert record.pop("oha") == OUTPUT
     assert record == {
-        "schema": 10,
+        "schema": 11,
         "id": "20261109T213005Z-go-gin-fake-stream-20-100rps",
         "started_at": "2026-11-09T21:30:05Z",
         "campaign": None,

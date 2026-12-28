@@ -52,7 +52,7 @@ RUNS_DIR = Path("/runs")
 # (spec/decisions/0031); 8 counts a token as joined by a gap under 1 ms (spec/decisions/0032); 9
 # adds the memory and CPU used (spec/decisions/0034); 10 names the full run each run is part of
 # (spec/decisions/0035).
-SCHEMA = 10
+SCHEMA = 11
 # How many times every backend is run at every rate, unless `--passes` says.
 PASSES = 3
 # The owner's description of the host, which Docker can't see from inside a VM.

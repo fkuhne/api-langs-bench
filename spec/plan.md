@@ -59,7 +59,7 @@ One backend per language, each passing the conformance suite and its own gates, 
 - [ ] 7.1 **The `add-language` skill:** what a new backend needs, written from what Python and Go taught.
 - [x] 7.2 **Rust.** *Picked* ([0036](decisions/0036-the-rust-backend-axum-on-tokio-with-reqwest.md)): axum on tokio, with reqwest, in [`backends/rust/`](../backends/rust/). 200 conformance checks pass.
 - [ ] 7.3 **Java.**
-- [ ] 7.4 **JavaScript,** on Node.js 26.
+- [x] 7.4 **JavaScript,** on Node.js 26. *Picked* ([0037](decisions/0037-the-nodejs-backend-express-in-typescript-with-undici.md)): Express in TypeScript, with undici, in [`backends/node/`](../backends/node/). 200 conformance checks pass.
 
 ## Phase 6: The web UI and the report
 

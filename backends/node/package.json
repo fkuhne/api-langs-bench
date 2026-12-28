@@ -1,0 +1,30 @@
+{
+  "name": "node-express",
+  "version": "0.1.0",
+  "description": "api-langs-bench's Node.js backend, on Express",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "check": "prettier --check . && eslint . && tsc && npm test",
+    "test": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=90 'tests/*.test.ts'"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "undici": "8.14.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}
