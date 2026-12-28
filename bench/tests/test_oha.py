@@ -39,10 +39,10 @@ def test_the_warm_up_is_the_same_command_for_less_time() -> None:
     warmup = oha.command(STREAM_20, "http://go-gin:8000/api/chat/stream", warmup=True)
 
     assert warmup == [
-        ("5s" if part == "30s" and measured[at - 1] == "-z" else part)
+        ("10s" if part == "30s" and measured[at - 1] == "-z" else part)
         for at, part in enumerate(measured)
     ]
-    assert (oha.time_limit_s(STREAM_20), oha.time_limit_s(STREAM_20, warmup=True)) == (30, 5)
+    assert (oha.time_limit_s(STREAM_20), oha.time_limit_s(STREAM_20, warmup=True)) == (30, 10)
 
 
 def test_one_at_a_time_is_a_count_of_requests_over_one_connection() -> None:

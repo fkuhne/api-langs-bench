@@ -325,7 +325,7 @@ def test_a_run_warms_up_then_measures(runner: Runner, load: Oha) -> None:
 
     url = "http://go-gin:8000/api/chat/stream"
     assert load.calls[:2] == [
-        (oha.command(STREAM_20, url, warmup=True), 65),
+        (oha.command(STREAM_20, url, warmup=True), 70),
         # The probe sends 10 a second of the rate, beside oha.
         (oha.command(STREAM_20.at(90), url), 90),
     ]

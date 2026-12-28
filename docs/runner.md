@@ -8,7 +8,7 @@ One command does it all:
 docker compose run --rm runner
 ```
 
-By default it runs every backend from both fakes, with every workload, three times over: about 1,080 runs, in about 14 hours (computed for six backends). With three backends, one pass took 2 h 30 min on the Mac ([below](#a-check-of-the-workloads-on-2026-12-17)). Options may follow the command:
+By default it runs every backend from both fakes, with every workload, three times over: about 1,080 runs, in about 15 hours (computed for six backends). With three backends, one pass took 2 h 30 min on the Mac ([below](#a-check-of-the-workloads-on-2026-12-17)). Options may follow the command:
 - `--upstream fake-server` runs from one upstream: `fake`, the fake inside each backend; `fake-server`; or `llama-cpp`. It may be given more than once. llama.cpp is run only when named, and must be started first, since it needs its model ([llama.cpp](llama-cpp.md));
 - `--workload stream-long` runs one workload: `stream-20`, `whole-20` or `stream-long` ([below](#what-a-run-is)). It may be given more than once;
 - `--backend go-gin` runs one backend; it may be given more than once;
@@ -28,7 +28,7 @@ A run is one workload sent to one target at one rate, once. The target is a back
 3. reads the backend's and the upstream's limits and cores back from Docker;
 4. measures how late the machine's timers wake, with the conformance suite's probe ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md));
 5. asks for one answer, and keeps its size in bytes, to tell a whole answer from a cut one;
-6. sends the workload for 5 s, as a warm-up that isn't counted;
+6. sends the workload for 10 s, as a warm-up that isn't counted: 5 s until 2026-12-28 ([0039](../spec/decisions/0039-ten-seconds-of-warm-up-for-every-backend.md));
 7. sends it for 30 s, and keeps what the load generator measured. In a streamed run, the [probe](#stream-behaviour) sends 10 of each second's requests beside it, and times each of their events;
 8. through the fake server, reads the fake server's log, for when it saw each of the probe's leaving streams leave;
 9. asks Docker whether the backend and the upstream are still running, and if not, whether their memory limit killed them; works out from two clocks whether the machine slept during the run; reads the load generator's cores and ports from its own process; and writes the run's file.
@@ -86,7 +86,7 @@ It's measured against the fakes' timetable, not against a run of the upstream al
 
 The ceiling is the highest rate served below the lowest not served. For example, a backend that serves up to 1,234 `stream-20` requests a second is served at 100 to 1,000 and not at 2,000. It's then sent 1,500 and 1,250, not served, then 1,125, 1,187 and 1,218, served. The gap, 1,218 to 1,250, is within 5%, so its ceiling is 1,218, after 10 runs ([`test_ceiling.py`](../bench/tests/test_ceiling.py)). The runner prints each ceiling as it's found, such as `pass 1, go-gin-fake, stream-20: ceiling 1218 requests a second`.
 
-A search's run is made like any other: a fresh container, 5 s of warm-up, 30 s measured, and its own file.
+A search's run is made like any other: a fresh container, 10 s of warm-up, 30 s measured, and its own file.
 
 ## Stream behaviour
 

@@ -85,7 +85,7 @@ def test_a_run_records_the_whole_workload() -> None:
         "body": STREAM_20.body,
         "rate_per_s": 100,
         "duration_s": 30,
-        "warmup_s": 5,
+        "warmup_s": 10,
         "connections": 124,
         "due_ms": 240,
         "settings": {

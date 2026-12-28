@@ -155,7 +155,7 @@ STREAM_20 = Workload(
     due_ms=240,
     rate=100,
     duration_s=30,
-    warmup_s=5,
+    warmup_s=10,
     rates=RATES_20,
 )
 
