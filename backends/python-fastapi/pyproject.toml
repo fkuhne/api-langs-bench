@@ -9,6 +9,9 @@ dependencies = [
     "fastapi==0.143.0",
     # The upstream client's HTTP library, which the OpenAI SDK runs on too (spec/decisions/0024).
     "httpx2==2.13.1",
+    # Its transport, as the OpenAI SDK advises for many requests at once (spec/decisions/0042).
+    "aiohttp==3.14.5",
+    "httpx-aiohttp[httpx2]==0.3.0",
     "pydantic-settings==2.15.0",
     "uvicorn[standard]==0.54.0",
 ]

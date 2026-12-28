@@ -640,7 +640,7 @@ The runner's full tables are in its output, and every number in them is in the r
   - `whole-20` and `stream-20` at 200 a second, once each: both served, within 0.2 ms of each other.
   - `stream-long` at 40 a second, seven runs each: each image fell behind once, with a p99 of 9 to 10 s, and served the other six.
 
-  So the fix is the contract's, and saves a little at the median. The stalls of several seconds come with both versions, and their cause isn't known yet. On this Mac they make Python's ceilings through the fake server uncertain.
+  So the fix is the contract's, and saves a little at the median. The stalls of several seconds come with both versions. *Their cause was found on 2026-12-28:* httpx2's own connection pool, since replaced ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)).
 - **The fake server alone served more than any backend through it:** 3,875 `stream-20` requests a second, 8,000 or more `whole-20`, and 662 `stream-long`, on two cores it shared with the load generator. So it held no backend back (R4).
 - **The 10 ms margin sets some ceilings.** Past some ceilings, the median rose a few milliseconds at a time while the load was kept:
   - Gin from its in-process fake, at `stream-20`: 241.9 ms at 4,000 a second, 246.7 at 5,000, 258.0 at 5,250, 257.0 at 5,500 and 273.3 at 6,000. With a 20 ms margin its ceiling would have been 5,500 or more (computed from these runs).

@@ -55,7 +55,7 @@ Each backend calls its upstream with its ecosystem's plain HTTP client, not an O
 | Option | Why we didn't choose it |
 |---|---|
 | Each ecosystem's OpenAI SDK | As ai-bootstrap. But the SDKs differ in quality and in what they hide, and the owner picked the plain client |
-| aiohttp for Python | Reputed faster (unchecked). But a second HTTP stack beside httpx2, and further from what the SDK runs on |
+| aiohttp for Python | Reputed faster (unchecked). But a second HTTP stack beside httpx2, and further from what the SDK runs on. *Since 2026-12-28 it's httpx2's transport ([0042](0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md))* |
 | Each library's default pool | Nothing to configure. But httpx2's 100 connections would cap Python near 416 streams a second, and the run would measure a default |
 | ai-bootstrap's retries, off by default | The code would exist for later. But it's more to write and check in every language, unused |
 | One generic error for a failure inside a stream | As ai-bootstrap. But every late failure would look the same, and the suite couldn't tell them apart |

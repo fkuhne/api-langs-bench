@@ -329,8 +329,8 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
 | | Python, FastAPI | Go, `net/http` and Gin |
 |---|---|---|
 | The code | [`app/upstream/`](../backends/python-fastapi/app/upstream/) | [`internal/upstream/`](../backends/go/internal/upstream/), shared by both backends |
-| The HTTP client | httpx2 2.13.1, which the OpenAI SDK runs on too | `net/http`, from a copy of Go's default transport |
-| The pool | `Limits(max_connections, max_keepalive_connections)`, both at `LLM_MAX_CONNECTIONS`, 10,000 by default | `MaxConnsPerHost`, `MaxIdleConnsPerHost` and `MaxIdleConns`, all at `LLM_MAX_CONNECTIONS`. At the limit, "dials will block" ([`transport.go`](https://github.com/golang/go/blob/go1.27.3/src/net/http/transport.go)): a new stream waits for a connection |
+| The HTTP client | httpx2 2.13.1, which the OpenAI SDK runs on too, on aiohttp 3.14.5's transport, as the SDK advises for many requests at once ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)) | `net/http`, from a copy of Go's default transport |
+| The pool | `Limits(max_connections)`, at `LLM_MAX_CONNECTIONS`, 10,000 by default, which bounds aiohttp's connector | `MaxConnsPerHost`, `MaxIdleConnsPerHost` and `MaxIdleConns`, all at `LLM_MAX_CONNECTIONS`. At the limit, "dials will block" ([`transport.go`](https://github.com/golang/go/blob/go1.27.3/src/net/http/transport.go)): a new stream waits for a connection |
 | An idle connection is kept | 5 s, httpx2's default | 90 s, Go's default |
 | The timeout | `Timeout(LLM_TIMEOUT_SECONDS)`: httpx2 applies it to each wait | A timer the client starts again each time something arrives. Go's own `Client.Timeout` would bound the whole answer |
 | The stream is read | Line by line, with `aiter_lines`, each chunk parsed with `json.loads` | Line by line, with `bufio.Scanner`, each chunk decoded into a struct with `encoding/json` |
@@ -353,6 +353,7 @@ Built in plan step 2.2 ([0024](../spec/decisions/0024-each-backends-upstream-cli
   - on the idle Mac, the fix ended streams 0.6 ms sooner at the median, at 300 `stream-20` requests a second, and both versions served that rate ([runner](runner.md#what-the-check-found)).
 
   So every Python number for streams through the fake server before that day measured a new connection per stream too: plan step 2.4's, and the first three checks of 3.2's workloads. Through llama.cpp nothing changes, since it closes its connection after each stream anyway ([fake server](fake-server.md)).
+- **Until 2026-12-28, Python's connections were httpx2's own pool's,** which goes through all of them for each request. That's what made Python stall for seconds in some runs ([0042](../spec/decisions/0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md)). Its numbers through an upstream from before that day are that pool's.
 - **Why Go's client uses its connection again without reading past `[DONE]` is unchecked.** Go's documentation says closing a body reads the rest "asynchronously, up to a conservative limit" ([`Response.Body`](https://pkg.go.dev/net/http#Response), go1.27.5, read on 2026-12-17). But our client ends the request's context before it closes the body, which stops that read. More likely, the body's end arrived with `[DONE]`, and Go's reader saw it.
 - **The timeout doesn't cut a long stream,** in either language.
 - **Each backend closes the upstream's connection when its client leaves.** Gin's was seen about 13 ms later than the others', once. How fast each does it under load is plan step 3.3.

@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Sequence
 from typing import Any
 
 import httpx2
+from httpx_aiohttp.httpx2 import AiohttpTransport
 
 from app.llm.port import (
     ChatMessage,
@@ -51,12 +52,10 @@ class OpenAICompatibleClient:
             # For each wait in which nothing arrives: a connection, the answer's start, and
             # each piece of its body. Not for the whole answer.
             timeout=httpx2.Timeout(settings.llm_timeout_seconds),
-            # As many connections kept idle as may be open, so a steady load reuses them.
-            limits=httpx2.Limits(
-                max_connections=settings.llm_max_connections,
-                max_keepalive_connections=settings.llm_max_connections,
-            ),
-            transport=transport,
+            # aiohttp opens and reuses the connections. httpx2's own pool goes through all of them
+            # for each request, so it slows as they grow (spec/decisions/0042).
+            transport=transport
+            or AiohttpTransport(limits=httpx2.Limits(max_connections=settings.llm_max_connections)),
         )
 
     async def complete(self, messages: Sequence[ChatMessage], parameters: Parameters) -> Completion:
