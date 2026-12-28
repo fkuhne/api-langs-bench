@@ -780,7 +780,21 @@ The numbers are made on the machine the owner names, with one command. On that m
 5. **For llama.cpp too:** `docker compose up -d --wait llama-cpp`, which downloads the model the first time, then `docker compose run --rm runner --upstream llama-cpp`: 12 runs, which took 188 s on the Mac.
 6. **Commit the new files in `runs/`,** and print the report's tables with `docker compose run --rm report` ([0043](../spec/decisions/0043-the-reports-tables-one-common-rate-and-no-rate-the-upstream-cant-serve-alone.md)). On Linux the files belong to root, since the runner's container runs as root; git reads them all the same.
 
-Numbers from different machines are never compared ([0008](../spec/decisions/0008-run-anywhere-with-docker-and-record-the-machine.md)). Timing numbers from a machine that runs Docker in a VM, such as a Mac, are for development ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+Numbers from different machines are never compared ([0008](../spec/decisions/0008-run-anywhere-with-docker-and-record-the-machine.md)). Timing numbers from a machine whose timers wake more than 1 ms late at the median, such as a Mac, are for development ([0044](../spec/decisions/0044-the-reports-machine-the-owners-windows-laptop-by-a-rule-on-timers.md)).
+
+### The rehearsal
+
+About an hour on the report's machine, before its full run: 30 runs of about 51 s each, and the conformance suite (computed). After steps 1 to 4 above, up to the full run itself:
+
+```text
+docker compose run --rm runner --upstream fake-server --backend rust-axum --workload stream-long --rate 400 --rate 1000
+docker compose run --rm runner --upstream fake-server --backend rust-axum --backend python-fastapi --workload stream-20 --rate 200 --rate 1000
+```
+
+Three passes each. It passes when:
+1. **The timers are within 1 ms:** `docker compose run --rm report` says so for every run.
+2. **The fake server alone serves** `stream-long` at 1,000 a second.
+3. **The passes agree:** a backend's CPU a request, and its p50, move little from pass to pass at the rates it serves. On Windows a backend's virtual CPU may land on a fast core or a slow one.
 
 ## The upstreams' numbers, on 2026-11-16, on a Core i7-12850HX
 

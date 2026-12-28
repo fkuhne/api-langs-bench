@@ -1,6 +1,6 @@
 # 0015. Keep Docker, and take the report's timing numbers from native Linux
 
-- Status: Accepted
+- Status: Accepted; "native Linux only" superseded by [0044](0044-the-reports-machine-the-owners-windows-laptop-by-a-rule-on-timers.md)
 - Date: 2026-11-09
 
 ## Context

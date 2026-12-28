@@ -11,9 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from bench.footprint import table as footprint_table
-from bench.results import Results, compare
+from bench.results import Results, Row, compare
 
 RUNS_DIR = Path("/runs")
+# How late a machine's timers may wake, at the median, for its times to be the report's
+# (spec/decisions/0044).
+TIMER_LIMIT_MS = 1.0
 
 type Panel = dict[str, Any]
 type Point = dict[str, Any]
@@ -142,8 +145,8 @@ def _costs(panel: Panel) -> str:
     return _lines(["Backend", "At", "CPU a request, ms", "Highest memory, MiB"], rows)
 
 
-def panels(results: Results, sets: Sequence[str]) -> list[Panel]:
-    """The panels of the sets asked for, put together, or of the last set."""
+def chosen(results: Results, sets: Sequence[str]) -> list[Row]:
+    """The runs of the sets asked for, or of the last set."""
     results.refresh()
     known = {found["id"]: found for found in results.sets()}
     if not known:
@@ -153,13 +156,32 @@ def panels(results: Results, sets: Sequence[str]) -> list[Panel]:
         raise ReportError(f"no such set of runs: {', '.join(unknown)}")
     if len({known[name]["machine"] for name in asked}) > 1:
         raise ReportError("the sets are of different machines, whose numbers aren't compared")
-    return compare(run for run in results.rows() if run["set"] in asked)
+    return [run for run in results.rows() if run["set"] in asked]
 
 
-def report(found: Sequence[Panel], footprint: dict[str, Any] | None) -> str:
+def timers(runs: Sequence[Row]) -> str:
+    """How late the machine's timers woke before each run, and whether its times can be the
+    report's."""
+    late = [run["timer_ms"] for run in runs if run["timer_ms"] is not None]
+    if not late:
+        return "The runs don't say how late the machine's timers woke."
+    over = sum(ms > TIMER_LIMIT_MS for ms in late)
+    verdict = (
+        f"**{over} of the {len(late)} runs are past {TIMER_LIMIT_MS:g} ms, so their times aren't "
+        "for the report.**"
+        if over
+        else f"Every run is within {TIMER_LIMIT_MS:g} ms."
+    )
+    return (
+        f"Before each run, the machine's timers woke {min(late):.2f} to {max(late):.2f} ms late at "
+        f"the median. {verdict}"
+    )
+
+
+def report(runs: Sequence[Row], footprint: dict[str, Any] | None) -> str:
     """The report's tables, in Markdown."""
-    parts = []
-    for whole in found:
+    parts = [timers(runs)]
+    for whole in compare(runs):
         panel, limit = within(whole), upstream_limit(whole)
         parts.append(f"## `{panel['workload']}`, from `{panel['upstream']}`")
         if limit is not None:
@@ -209,13 +231,11 @@ def main(
     asked = parser.parse_args(arguments)
     results = Results(runs_dir)
     try:
-        found = panels(results, asked.sets)
+        runs = chosen(results, asked.sets)
     except ReportError as error:
         out(f"report: {error}")
         return 1
-    chosen = asked.sets or [results.sets()[0]["id"]]
-    machine = next(known["machine"] for known in results.sets() if known["id"] == chosen[0])
-    out(report(found, _footprint(runs_dir, machine)))
+    out(report(runs, _footprint(runs_dir, runs[0]["machine"])))
     return 0
 
 

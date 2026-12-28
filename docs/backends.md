@@ -450,4 +450,4 @@ On macOS itself: `python3 -I sleepprobe.py`.
 - **On this machine,** a paced fake's own error, about 4 to 11 ms per wait, is larger than what a backend adds to a token. Any language's fake will carry it.
 - **The error shrinks as the load grows.** A backend that burns more CPU keeps the virtual CPUs busier, so its fake keeps closer to the pace. Subtracting a measured error can't correct that.
 - **The conformance suite's timing check** (plan step 1.5) takes its tolerance from a measurement of the machine's timers.
-- **The report's timing numbers come from native Linux.** This Mac is for building, the gates, and the numbers that don't depend on timers.
+- **The report's timing numbers come from a machine whose timers wake within 1 ms** ([0044](../spec/decisions/0044-the-reports-machine-the-owners-windows-laptop-by-a-rule-on-timers.md)). This Mac is for building, the gates, and the numbers that don't depend on timers.

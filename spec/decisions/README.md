@@ -64,3 +64,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0041](0041-the-jvms-heap-at-60-of-the-containers-memory.md) | The JVM's heap at 60% of the container's memory | Accepted | 2026-12-28 |
 | [0042](0042-python-calls-its-upstream-with-httpx2-on-aiohttps-transport.md) | Python calls its upstream with httpx2, on aiohttp's transport | Accepted | 2026-12-28 |
 | [0043](0043-the-reports-tables-one-common-rate-and-no-rate-the-upstream-cant-serve-alone.md) | The report's tables: one common rate, and no rate the upstream can't serve alone | Accepted | 2026-12-28 |
+| [0044](0044-the-reports-machine-the-owners-windows-laptop-by-a-rule-on-timers.md) | The report's machine: the owner's Windows laptop, by a rule on timers | Accepted | 2026-12-28 |

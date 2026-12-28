@@ -19,7 +19,7 @@ def record(run_id: str, **changes: Any) -> dict[str, Any]:
         "backend": {"service": "go-gin", "stopped": None},
         "upstream": {"name": "fake"},
         "workload": {"name": "stream-20", "rate_per_s": 100, "due_ms": 240},
-        "machine": {"description": "A Mac"},
+        "machine": {"description": "A Mac", "timers": {"median_late_ms": 0.2}},
         "repository": {"commit": "0123456789"},
         "results": {
             "requests": 3000,
@@ -61,6 +61,7 @@ def test_a_run_is_summed_up() -> None:
         "served": True,
         "stopped": False,
         "asleep": False,
+        "timer_ms": 0.2,
         "p50": 241.0,
         "p99": 250.0,
         "first": 51.0,

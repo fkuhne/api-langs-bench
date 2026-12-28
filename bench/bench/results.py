@@ -72,6 +72,7 @@ def row(record: dict[str, Any]) -> Row:
         ),
         "stopped": bool(_at(record, "backend", "stopped")),
         "asleep": (record.get("asleep_s") or 0) >= ASLEEP_S,
+        "timer_ms": _at(record, "machine", "timers", "median_late_ms"),
         "p50": _at(results, "latency_ms", "p50"),
         "p99": _at(results, "latency_ms", "p99"),
         "first": _at(results, "first_byte_ms", "p50"),

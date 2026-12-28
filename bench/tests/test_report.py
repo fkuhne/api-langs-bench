@@ -65,7 +65,7 @@ def test_it_compares_at_the_highest_rate_every_backend_served(runs: Path) -> Non
 
 def test_the_in_process_fake_has_no_upstream_to_take_away() -> None:
     from_fake = at("a", "go-gin", 100, 242.0, upstream={"name": "fake"})
-    text = report(compare_records(from_fake), None)
+    text = report(rows(from_fake), None)
 
     assert "To the whole answer, p50, ms" in text
     assert "| `go-gin` | 51.0 | 242.0 | 252.0 | 9.0 | 1.5 |" in text
@@ -77,12 +77,12 @@ def test_a_searched_ceiling_is_the_highest_rate() -> None:
         at("b", "go-gin", 104, 400.0, rate_from="search"),
     ]
 
-    assert "| `go-gin` | 100 |" in report(compare_records(*searched), None)
+    assert "| `go-gin` | 100 |" in report(rows(*searched), None)
 
 
 def test_a_rate_the_upstream_alone_didnt_serve_is_left_out() -> None:
     slow = [at("a", "go-gin", 1000, 3000.0), at("b", None, 1000, 10000.0)]
-    text = report(compare_records(at("c", "go-gin", 100, 241.0), *slow), None)
+    text = report(rows(at("c", "go-gin", 100, 241.0), *slow), None)
 
     assert "Rates of 1,000 a second and more are left out" in text
     assert "| `go-gin` | 100 or more |" in text
@@ -94,7 +94,7 @@ def test_a_ceiling_past_the_upstreams_says_so() -> None:
         at("b", "go-gin", 1040, 400.0, rate_from="search"),
         at("c", None, 900, 10000.0),
     ]
-    text = report(compare_records(*searched), None)
+    text = report(rows(*searched), None)
 
     assert "| `go-gin` | 1000, past what the upstream serves alone |" in text
 
@@ -102,16 +102,27 @@ def test_a_ceiling_past_the_upstreams_says_so() -> None:
 def test_without_a_rate_in_common_no_times_are_compared() -> None:
     late = at("a", "python-fastapi", 100, None)
     late["results"]["rate_kept"] = False
-    found = compare_records(late, at("b", "go-gin", 100, 241.0))
+    found = rows(late, at("b", "go-gin", 100, 241.0))
     text = report(found, None)
 
-    assert common_rate(found[0]) is None
+    assert common_rate(compare(found)[0]) is None
     assert "| `python-fastapi` | below 100 |" in text
     assert "No rate was served by every backend" in text
 
 
 def test_a_rate_a_backend_never_got_leaves_none() -> None:
     assert common_rate({"targets": []}) is None
+
+
+def test_it_says_whether_the_machines_timers_were_on_time() -> None:
+    on_time, late, unknown = (at(name, "go-gin", 100, 241.0) for name in "abc")
+    late["machine"] = {"description": "A Mac", "timers": {"median_late_ms": 3.4}}
+    unknown["machine"] = {"description": "A Mac"}
+
+    assert "0.20 to 0.20 ms late" in report(rows(on_time), None)
+    assert "Every run is within 1 ms." in report(rows(on_time, unknown), None)
+    assert "**1 of the 2 runs are past 1 ms" in report(rows(on_time, late), None)
+    assert "don't say how late" in report(rows(unknown), None)
 
 
 def test_it_adds_the_same_machines_footprint(runs: Path) -> None:
@@ -148,5 +159,5 @@ def test_it_refuses_what_cant_make_one_report(runs: Path, tmp_path: Path) -> Non
     assert printed(tmp_path / "empty") == (1, "report: there are no runs")
 
 
-def compare_records(*records: dict[str, Any]) -> list[dict[str, Any]]:
-    return compare(row(one) for one in records)
+def rows(*records: dict[str, Any]) -> list[dict[str, Any]]:
+    return [row(one) for one in records]
