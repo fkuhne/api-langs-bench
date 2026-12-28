@@ -172,6 +172,14 @@ def container_state(**fields: object) -> str:
     return json.dumps(running | fields)
 
 
+def test_a_service_with_any_container_exists() -> None:
+    docker = Docker((0, "0123\n", ""), (0, "", ""))
+    composed = compose(docker)
+
+    assert [composed.exists("runner"), composed.exists("runner")] == [True, False]
+    assert docker.calls[0][0] == [*BASE, "ps", "--all", "--quiet", "runner"]
+
+
 def test_a_running_container_hasnt_stopped() -> None:
     docker = Docker((0, "f198ed0e450c\n", ""), (0, container_state(), ""))
 

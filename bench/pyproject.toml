@@ -11,6 +11,9 @@ dependencies = [
     "jsonschema==4.26.0",
     "pyyaml==6.0.3",
     "referencing==0.37.0",
+    # The web UI (spec/decisions/0040), with the Python backend's versions.
+    "starlette==1.10.0",
+    "uvicorn==0.54.0",
 ]
 
 [dependency-groups]

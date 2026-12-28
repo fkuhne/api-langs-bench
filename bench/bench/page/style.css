@@ -1,0 +1,60 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #191919);
+  --page: light-dark(#f6f6f6, #111111);
+  --line: light-dark(#e4e4e4, #333333);
+  --ink: light-dark(#191919, #efefef);
+  --ink-2: light-dark(#666666, #9c9c9c);
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; }
+h2 { font-size: 20px; margin: 0 0 4px; }
+h3 { font-size: 15px; margin: 0; }
+nav { display: flex; gap: 16px; }
+a { color: inherit; }
+nav a { color: var(--ink-2); text-decoration: none; padding: 4px 0; }
+nav a[aria-current] { color: var(--ink); border-bottom: 2px solid var(--ink); }
+#busy { margin-left: auto; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px; }
+.note { color: var(--ink-2); margin: 0 0 16px; max-width: 80ch; }
+.row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; margin: 0 0 16px; }
+label, legend { color: var(--ink-2); font-size: 13px; }
+label.field { display: grid; grid-template-columns: minmax(0, auto); gap: 4px; min-width: 0; max-width: 100%; }
+label.box { display: inline-flex; gap: 6px; align-items: center; color: var(--ink); font-size: 15px; margin-right: 16px; }
+select, input[type="text"], input[type="number"], button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; max-width: 100%; }
+select { width: 480px; }
+button { cursor: pointer; }
+button.main { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 14px; }
+.key i, .tip i, .scroll i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; margin: 0 0 24px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; position: relative; min-width: 0; }
+.card p { color: var(--ink-2); font-size: 13px; margin: 0 0 8px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--ink-2); font-size: 12px; }
+svg .value { fill: var(--ink); }
+.grid { stroke: var(--line); stroke-width: 1; }
+.cross { stroke: var(--ink-2); stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 10px rgb(0 0 0 / 15%); padding: 8px 10px; font-size: 13px; z-index: 1; white-space: nowrap; }
+.tip table { border-collapse: collapse; }
+.tip td:last-child { text-align: right; padding-left: 14px; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 24px; }
+.scroll table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.scroll th, .scroll td { padding: 6px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.scroll th { color: var(--ink-2); font-weight: 500; }
+.scroll .name { text-align: left; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow: auto; font-size: 13px; max-height: 60vh; }
+[role="alert"] { font-weight: 600; }

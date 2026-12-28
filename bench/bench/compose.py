@@ -131,6 +131,10 @@ class Compose:
         if result.returncode != 0:
             raise ComposeError(f"{service}'s container wasn't made: {result.stderr}")
 
+    def exists(self, service: str) -> bool:
+        """Whether `service` has a container, one that `docker compose run` made included."""
+        return bool(self._output("ps", "--all", "--quiet", service).split())
+
     def container(self, service: str) -> str:
         """The ID of `service`'s one container, running or not."""
         containers = self._output("ps", "--all", "--quiet", service).split()

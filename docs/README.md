@@ -21,6 +21,7 @@ This project builds that backend in several programming languages, sends each th
 | How each backend is set up, and what it weighs: its image, its start-up, its idle memory | [The backends](backends.md) |
 | How we know every backend does the same work | [The conformance suite](conformance.md) |
 | How a measurement is made, and the numbers so far | [The runner](runner.md) |
+| How to see the runs in a browser, compare the backends, and start a run | [The web UI](web-ui.md) |
 | What stands in for the model when a backend calls out over HTTP | [The fake upstream server](fake-server.md) |
 | How to put a real model behind a backend | [llama.cpp](llama-cpp.md) |
 | What keeps the code honest: lint, types, tests and coverage, locally and in CI | [The gates](gates.md) |
@@ -35,7 +36,7 @@ New here? Read the contract's first three sections, then the runner's page.
 
 ### The parts
 
-- **Backend.** The program being measured: an HTTP server that takes a chat request, asks its upstream, and returns the answer. There are three so far: Python on FastAPI, Go on `net/http`, and Go on Gin.
+- **Backend.** The program being measured: an HTTP server that takes a chat request, asks its upstream, and returns the answer. There are six: Python on FastAPI, Go on `net/http`, Go on Gin, Rust on axum, Java on Spring Boot, and Node.js on Express.
 - **Upstream.** Whatever the backend asks for the answer. In production that's a language model's server. Here it's one of several, picked by a setting: a fake inside the backend, the fake server, llama.cpp, or a remote API.
 - **Upstream client.** The part of a backend that calls its upstream: it opens the connection, sends the request, reads the answer's pieces as they arrive, and turns failures into the backend's own errors. It's code inside the backend, not a separate program. Each language writes it with its own HTTP library, so it's a large part of what the benchmark compares.
 - **LLM.** A large language model, such as the one llama.cpp serves.

@@ -1,6 +1,6 @@
 # 0007. A web UI that runs the benchmark and shows its results
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-06
 
 ## Context

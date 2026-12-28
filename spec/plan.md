@@ -63,7 +63,7 @@ One backend per language, each passing the conformance suite and its own gates, 
 
 ## Phase 6: The web UI and the report
 
-- [ ] 6.1 **The web UI:** the runs, one run, and the backends compared with charts; starting a run through the same runner, and staying quiet during it ([0007](decisions/0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md)). *Choices:* its stack; how it starts a run.
+- [x] 6.1 **The web UI:** the runs, one run, and the backends compared with charts; starting a run through the same runner, and staying quiet during it ([0007](decisions/0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md)). *Picked* ([0040](decisions/0040-the-web-ui-starlette-and-a-page-without-a-build-starting-the-runner-as-a-process.md)): Starlette, and a page without a build ([`docs/web-ui.md`](../docs/web-ui.md)).
 - [ ] 6.2 **The first full run and the report,** on five languages: every number with its run and its machine, run on two machines. The timing numbers come from native Linux ([0015](decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
 
 ## After the first report

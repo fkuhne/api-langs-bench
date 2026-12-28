@@ -27,7 +27,7 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0004](0004-three-local-upstreams-llama-cpp-a-fake-server-and-an-in-process-fake.md) | Three local upstreams: llama.cpp, a fake server and an in-process fake | Proposed | 2026-11-06 |
 | [0005](0005-conversations-on-postgresql-as-version-1s-last-backend-phase.md) | Conversations on PostgreSQL, as version 1's last backend phase | Proposed | 2026-11-06 |
 | [0006](0006-a-remote-upstream-ollama-cloud-beside-a-local-imitation.md) | A remote upstream: Ollama Cloud, beside a local imitation | Proposed | 2026-11-06 |
-| [0007](0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md) | A web UI that runs the benchmark and shows its results | Proposed | 2026-11-06 |
+| [0007](0007-a-web-ui-that-runs-the-benchmark-and-shows-its-results.md) | A web UI that runs the benchmark and shows its results | Accepted | 2026-11-06 |
 | [0008](0008-run-anywhere-with-docker-and-record-the-machine.md) | Run anywhere with Docker, and record the machine | Proposed | 2026-11-06 |
 | [0009](0009-publish-as-a-public-github-repository.md) | Publish as a public GitHub repository | Accepted | 2026-11-06 |
 | [0010](0010-the-contract-ai-bootstraps-chat-in-text-paced-fakes-and-openapi-3-2.md) | The contract: ai-bootstrap's chat in text, paced fakes, and OpenAPI 3.2 | Accepted | 2026-11-06 |
@@ -60,3 +60,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0037](0037-the-nodejs-backend-express-in-typescript-with-undici.md) | The Node.js backend: Express in TypeScript, with undici | Accepted | 2026-12-27 |
 | [0038](0038-the-java-backend-spring-boot-on-virtual-threads-with-apache-httpclient.md) | The Java backend: Spring Boot on virtual threads, with Apache HttpClient | Accepted | 2026-12-28 |
 | [0039](0039-ten-seconds-of-warm-up-for-every-backend.md) | Ten seconds of warm-up for every backend | Accepted | 2026-12-28 |
+| [0040](0040-the-web-ui-starlette-and-a-page-without-a-build-starting-the-runner-as-a-process.md) | The web UI: Starlette and a page without a build, starting the runner as a process | Accepted | 2026-12-28 |

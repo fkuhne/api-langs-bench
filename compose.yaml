@@ -579,6 +579,24 @@ services:
     image: api-langs-bench-runner
     entrypoint: [python, -m, bench.footprint]
 
+  # The web UI, in the runner's image and with its limits, since it starts the runner itself
+  # (spec/decisions/0040): docker compose up -d --wait web
+  web:
+    extends: runner
+    image: api-langs-bench-runner
+    entrypoint: [uvicorn, --factory, bench.web:app, --host, 0.0.0.0, --port, "8030", --no-access-log]
+    ports:
+      - 127.0.0.1:${WEB_PORT:-8030}:8030
+    # It stops its run first, and the runner puts the containers back.
+    stop_grace_period: 100s
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8030/api/status', timeout=4)"]
+      start_period: 30s
+      start_interval: 1s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
+      timeout: 5s
+      retries: 3
+
   # Rewrites a Python project's uv.lock after its dependencies change, then rebuild its checks:
   #   docker compose run --rm python-lock bench
   #   docker compose run --rm python-lock backends/python-fastapi
