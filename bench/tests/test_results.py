@@ -29,7 +29,10 @@ def record(run_id: str, **changes: Any) -> dict[str, Any]:
             "latency_ms": {"p50": 241.0, "p99": 250.0},
             "first_byte_ms": {"p50": 51.0},
         },
-        "stream": {"timed": {"lateness_ms": {"p99": 9.0}}},
+        "stream": {
+            "timed": {"lateness_ms": {"p99": 9.0}},
+            "leaves": {"stop_ms": {"p50": 1.5}},
+        },
         "resources": {
             "backend": {"cpu": {"ms_per_request": 0.5}, "memory_bytes": {"max": 20 << 20}}
         },
@@ -62,6 +65,7 @@ def test_a_run_is_summed_up() -> None:
         "p99": 250.0,
         "first": 51.0,
         "late_p99": 9.0,
+        "stop": 1.5,
         "cpu_ms": 0.5,
         "memory_mib": 20.0,
     }

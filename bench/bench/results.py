@@ -20,7 +20,7 @@ from bench.workload import WORKLOADS
 # A run the machine slept through for this long, in seconds, is left out, as in the runner's tables.
 ASLEEP_S = 1
 # What's plotted and tabled of each run.
-MEASURES = ("p50", "p99", "first", "late_p99", "cpu_ms", "memory_mib")
+MEASURES = ("p50", "p99", "first", "late_p99", "stop", "cpu_ms", "memory_mib")
 
 type Row = dict[str, Any]
 
@@ -76,6 +76,7 @@ def row(record: dict[str, Any]) -> Row:
         "p99": _at(results, "latency_ms", "p99"),
         "first": _at(results, "first_byte_ms", "p50"),
         "late_p99": _at(record, "stream", "timed", "lateness_ms", "p99"),
+        "stop": _at(record, "stream", "leaves", "stop_ms", "p50"),
         "cpu_ms": _at(used, "cpu", "ms_per_request"),
         "memory_mib": None if memory is None else round(memory / MIB, 1),
     }

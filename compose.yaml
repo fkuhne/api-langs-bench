@@ -579,6 +579,21 @@ services:
     image: api-langs-bench-runner
     entrypoint: [python, -m, bench.footprint]
 
+  # The report's tables, from the saved runs (spec/plan.md, step 6.2): docker compose run --rm report
+  report:
+    image: api-langs-bench-runner
+    build:
+      context: bench
+      target: runner
+      additional_contexts:
+        contract: contract
+    profiles: [tools]
+    volumes:
+      - ./bench:/app:ro
+      - ./contract:/contract:ro
+      - ./runs:/runs:ro
+    entrypoint: [python, -m, bench.report]
+
   # The web UI, in the runner's image and with its limits, since it starts the runner itself
   # (spec/decisions/0040): docker compose up -d --wait web
   web:
