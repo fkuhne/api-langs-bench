@@ -2,6 +2,7 @@ package io.github.fkuhne.langsbench;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -93,6 +94,7 @@ final class UpstreamLlm implements Llm {
    * What a message or a delta carries. Servers put the model's reasoning under two names: llama.cpp
    * and DeepSeek use the first, Ollama and OpenRouter the second.
    */
+  @JsonIgnoreProperties(ignoreUnknown = true)
   @JsonNaming(SnakeCaseStrategy.class)
   private record Texts(
       @Nullable String content, @Nullable String reasoningContent, @Nullable String reasoning) {
@@ -102,11 +104,13 @@ final class UpstreamLlm implements Llm {
     }
   }
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
   @JsonNaming(SnakeCaseStrategy.class)
   private record Choice(
       @Nullable String finishReason, @Nullable Texts message, @Nullable Texts delta) {}
 
   /** The tokens an answer used. llama.cpp adds details the contract doesn't carry. */
+  @JsonIgnoreProperties(ignoreUnknown = true)
   @JsonNaming(SnakeCaseStrategy.class)
   private record Counts(
       @Nullable Long promptTokens, @Nullable Long completionTokens, @Nullable Long totalTokens) {
@@ -121,7 +125,13 @@ final class UpstreamLlm implements Llm {
     }
   }
 
-  /** A whole answer, or one chunk of a stream, whose `error` is set when the upstream fails. */
+  /**
+   * A whole answer, or one chunk of a stream, whose `error` is set when the upstream fails.
+   *
+   * <p>Here and in the records above, the fields the backend doesn't read are named as ignored:
+   * Jackson would otherwise keep a copy of each until the record is made, for every token.
+   */
+  @JsonIgnoreProperties(ignoreUnknown = true)
   private record Answer(
       @Nullable JsonNode error,
       @Nullable String model,
