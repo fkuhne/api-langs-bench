@@ -31,7 +31,8 @@ What the project covers is in [`spec/product.md`](spec/product.md). What we know
 - **After a step,** explain what was built or learned and why, with links to the lines, before moving on.
 - **Skills** run these routines:
   - [`next-step`](.agents/skills/next-step/SKILL.md) prepares the plan's next step;
-  - [`decide`](.agents/skills/decide/SKILL.md) writes a record.
+  - [`decide`](.agents/skills/decide/SKILL.md) writes a record;
+  - [`add-language`](.agents/skills/add-language/SKILL.md) adds a backend.
 
   They live in `.agents/skills/`; `.claude/skills/` points Claude Code to them.
 
