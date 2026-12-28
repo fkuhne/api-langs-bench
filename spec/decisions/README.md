@@ -58,3 +58,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0035](0035-a-stopped-full-run-goes-on-with-resume-from-what-its-own-files-say.md) | A stopped full run goes on with `--resume`, from what its own runs' files say | Accepted | 2026-12-27 |
 | [0036](0036-the-rust-backend-axum-on-tokio-with-reqwest.md) | The Rust backend: axum on tokio, with reqwest | Accepted | 2026-12-27 |
 | [0037](0037-the-nodejs-backend-express-in-typescript-with-undici.md) | The Node.js backend: Express in TypeScript, with undici | Accepted | 2026-12-27 |
+| [0038](0038-the-java-backend-spring-boot-on-virtual-threads-with-apache-httpclient.md) | The Java backend: Spring Boot on virtual threads, with Apache HttpClient | Accepted | 2026-12-28 |

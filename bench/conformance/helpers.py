@@ -2,6 +2,7 @@
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,6 +69,12 @@ class Streamed:
 # fake server's silence doesn't take long.
 SUITE_TIMEOUT_S = 1
 
+# The requests that warm a backend up before its pace is timed: each round, each client asks for
+# one whole answer, one streamed, and these many refused, whole and then streamed.
+WARM_UP_CLIENTS = 10
+WARM_UP_ROUNDS = 10
+WARM_UP_REFUSALS = 10
+
 
 class Backend:
     """One backend's service, answering from one upstream: the fake inside it, or the fake
@@ -78,6 +85,7 @@ class Backend:
         self.upstream = upstream
         self._compose = compose
         self._serving: Served | None = None
+        self._warm = False
 
     @property
     def name(self) -> str:
@@ -101,7 +109,30 @@ class Backend:
             self._compose.start(self.service, self.environment(settings))
             client = httpx2.Client(base_url=url(self.service), timeout=10)
             self._serving = Served(client, settings, MODELS[self.upstream])
+            self._warm = False
         return self._serving
+
+    def warm_up(self) -> None:
+        """Sends short requests, whole and streamed, once after each start. A JVM is slower until
+        it has compiled what it runs, and that isn't its fake's pace (spec/decisions/0038)."""
+        if self._serving is None or self._warm:
+            return
+        client = self._serving.client
+        body: Body = {"messages": HI, "parameters": {"max_tokens": 1}}
+        # The fake refuses it at once, so many fit in a short time.
+        refused: Body = {"messages": HI, "parameters": {"fake_error": 1}}
+
+        def ask(_round: int) -> None:
+            post(client, "/api/chat", body)
+            stream(client, body)
+            for path in ("/api/chat", "/api/chat/stream"):
+                for _ in range(WARM_UP_REFUSALS):
+                    post(client, path, refused)
+
+        with ThreadPoolExecutor(WARM_UP_CLIENTS) as clients:
+            for _ in clients.map(ask, range(WARM_UP_CLIENTS * WARM_UP_ROUNDS)):
+                pass
+        self._warm = True
 
     def logs(self, since: str) -> str:
         """Every line the backend wrote since a time, in RFC 3339."""

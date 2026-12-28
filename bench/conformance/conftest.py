@@ -69,8 +69,10 @@ def defaults(backend: Backend) -> Served:
 
 @pytest.fixture
 def paced(backend: Backend) -> Served:
-    """The backend with a paced fake that reasons first."""
-    return backend.serve(PACED)
+    """The backend with a paced fake that reasons first, warm."""
+    served = backend.serve(PACED)
+    backend.warm_up()
+    return served
 
 
 @pytest.fixture(scope="session", autouse=True)

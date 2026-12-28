@@ -8,7 +8,7 @@ One command does it all:
 docker compose run --rm runner
 ```
 
-By default it runs every backend from both fakes, with every workload, three times over: about 580 runs, in about 7.5 hours. One pass took 2 h 30 min on the Mac ([below](#a-check-of-the-workloads-on-2026-12-17)). Options may follow the command:
+By default it runs every backend from both fakes, with every workload, three times over: about 1,080 runs, in about 14 hours (computed for six backends). With three backends, one pass took 2 h 30 min on the Mac ([below](#a-check-of-the-workloads-on-2026-12-17)). Options may follow the command:
 - `--upstream fake-server` runs from one upstream: `fake`, the fake inside each backend; `fake-server`; or `llama-cpp`. It may be given more than once. llama.cpp is run only when named, and must be started first, since it needs its model ([llama.cpp](llama-cpp.md));
 - `--workload stream-long` runs one workload: `stream-20`, `whole-20` or `stream-long` ([below](#what-a-run-is)). It may be given more than once;
 - `--backend go-gin` runs one backend; it may be given more than once;
@@ -275,7 +275,7 @@ Built in plan step 3.4 ([0034](../spec/decisions/0034-resources-read-from-docker
 | `campaign` | The full run it's part of: its `id`, the time it started, and the `options` it was asked with, which `--resume` reads |
 | `pass` | Which pass the run belongs to |
 | `target` | What the load was sent to, as in the file's name |
-| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default; and `go_memory_limit`, Go's soft memory limit from the container's settings, such as `460MiB`, null for any other backend; and `runtime_options`, the options another runtime was given, such as Node.js's `--max-old-space-size-percentage=75`, null for a backend without any. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
+| `backend` | The Compose service, its image's ID, and its limits as Docker holds it to them: CPUs and bytes of memory, 0 for none; its cores, null when it isn't pinned; and the files it may open, soft and hard, null when it takes Docker's default; and `go_memory_limit`, Go's soft memory limit from the container's settings, such as `460MiB`, null for any other backend; and `runtime_options`, the options another runtime was given, such as Node.js's `--max-old-space-size-percentage=75` or Java's `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`, null for a backend without any. And `stopped`: null while it ran to the end of the load; otherwise its exit code, and whether its memory limit killed it. Null when the load went straight to the upstream |
 | `upstream` | Its name, `fake`, `fake-server` or `llama-cpp`, its image's ID, its limits and whether it stopped, as for the backend. The in-process fake has none of them: it's part of the backend |
 | `workload` | Its name, the request, the rate, the time each answer is due to end, the durations, the connections, and the fake's settings; or, one at a time, the count of requests |
 | `asleep_s` | How long the machine slept during the run, in seconds: how far the wall clock ran ahead of the monotonic clock, which stops while a machine sleeps. A run with 1 s or more is made again, up to three times, and left out of the tables |

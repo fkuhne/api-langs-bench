@@ -24,8 +24,8 @@ WAIT_TIMEOUT_S = 60
 LIMITS_FORMAT = '{"HostConfig": {{json .HostConfig}}, "Env": {{json .Config.Env}}}'
 
 # The settings a runtime takes its own options from: the size of its heap, here
-# (spec/decisions/0037).
-RUNTIME_OPTIONS = ("NODE_OPTIONS",)
+# (spec/decisions/0037, spec/decisions/0038).
+RUNTIME_OPTIONS = ("NODE_OPTIONS", "JDK_JAVA_OPTIONS")
 
 type Run = Callable[[Sequence[str], Mapping[str, str]], subprocess.CompletedProcess[str]]
 
@@ -143,8 +143,8 @@ class Compose:
         the cores it may run on, None when it isn't pinned (spec/decisions/0027); and the files it
         may open, soft and hard, None when it takes what Docker's daemon gives
         (spec/decisions/0029). And Go's soft memory limit, `GOMEMLIMIT`, as the container's
-        settings give it, None without one (spec/decisions/0030). And the options Node.js was
-        given."""
+        settings give it, None without one (spec/decisions/0030). And the options Node.js or Java
+        was given."""
         containers = self._output("ps", "--quiet", service).split()
         if len(containers) != 1:
             raise ComposeError(f"{service} has {len(containers)} containers running, not one")

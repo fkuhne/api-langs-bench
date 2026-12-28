@@ -1,6 +1,6 @@
 """Every backend the evaluation tool knows, by its Compose service (compose.yaml)."""
 
-BACKENDS = ("python-fastapi", "go-nethttp", "go-gin", "rust-axum", "node-express")
+BACKENDS = ("python-fastapi", "go-nethttp", "go-gin", "rust-axum", "java-spring", "node-express")
 # The port each listens on, in its own container.
 PORT = 8000
 

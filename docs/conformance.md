@@ -25,7 +25,7 @@ pytest's options may follow, such as `-k go-gin` for one backend. Why it's built
 
 ## What it checks
 
-1,033 checks: 100 for each backend from each of its two upstreams, and 33 for the fake server alone ([below](#the-fake-server-alone)). 21 more, through llama.cpp's real model, run only when asked, with `-m llama_cpp` ([llama.cpp](llama-cpp.md#checked-by-the-conformance-suite)). For each backend, from each upstream:
+1,233 checks: 100 for each backend from each of its two upstreams, and 33 for the fake server alone ([below](#the-fake-server-alone)). 21 more, through llama.cpp's real model, run only when asked, with `-m llama_cpp` ([llama.cpp](llama-cpp.md#checked-by-the-conformance-suite)). For each backend, from each upstream:
 
 | Group | Settings | What |
 |---|---|---|
@@ -64,7 +64,7 @@ An event's lateness is when it arrives, after the request was sent, less its due
 
 **Behind the fake server, T is 5 ms wider.** There an event crosses one more late wake-up, the backend's read of the upstream's chunk ([0024](../spec/decisions/0024-each-backends-upstream-client-its-plain-http-client-one-pool-setting-no-retries.md)).
 
-**T is the machine's timer error plus a margin of 10 ms.** The timer error is the p99 lateness of a probe the suite runs first, in its own container: 200 sleeps, each to a deadline 10 ms after the last one's. A single event, such as the whole answer, is asked for 5 times, and its median lateness must be within T. The timed stream is a backend's second: its first request on a new connection took 7 to 12 ms to send its headers, against 1 to 2 ms afterwards, and that isn't the fake's pace.
+**T is the machine's timer error plus a margin of 10 ms.** The timer error is the p99 lateness of a probe the suite runs first, in its own container: 200 sleeps, each to a deadline 10 ms after the last one's. A single event, such as the whole answer, is asked for 5 times, and its median lateness must be within T. The timed stream is a backend's second: its first request on a new connection took 7 to 12 ms to send its headers, against 1 to 2 ms afterwards, and that isn't the fake's pace. Since the Java backend joined, on 2026-12-28, each backend is also warmed up first, with 100 rounds of short requests from 10 clients: a JVM is slower until it has compiled what it runs ([0038](../spec/decisions/0038-the-java-backend-spring-boot-on-virtual-threads-with-apache-httpclient.md)).
 
 **Why 10 ms, not 5.** With a margin of 5 ms, the first run failed the Python backend, which is correct, twice: a failure due at 160 ms came 7.7 and 12.0 ms late at the median, against a T of 7.6 ms. A single event after a long wait is later than the probe's sleeps: 20 requests each, measured after that run, gave these medians:
 

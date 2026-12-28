@@ -6,7 +6,7 @@
 
 The same chat backend is written in several programming languages. Each one gets the same requests, at the same rate, under the same CPU and memory limits, on the same machine. Every number can be traced to the run that made it, and every run can be repeated with one command.
 
-Python, Go, Rust and JavaScript are here today. Java and C++ follow.
+Python, Go, Rust, Java and JavaScript are here today. C++ follows.
 
 ## The idea
 
@@ -83,7 +83,7 @@ Then check that every backend does the same work, and measure them:
 
 | Command | What it does | Time |
 |---|---|---|
-| `docker compose run --rm conformance` | Sends every backend the same requests, alone and through the fake server, and checks each answer and each fake's timing: 1,033 checks | About 5 minutes, once its images are built |
+| `docker compose run --rm conformance` | Sends every backend the same requests, alone and through the fake server, and checks each answer and each fake's timing: 1,233 checks | About 7 minutes, once its images are built |
 | `docker compose run --rm runner --passes 1` | Sends each backend three workloads, each at five rates, then searches each one's ceiling: the highest rate it serves. Does so from each backend's own fake and through the fake server; saves each run in [`runs/`](runs/README.md); and prints tables for each workload, with what each backend added over its upstream, the CPU and memory it used, and each ceiling | About 2.5 hours |
 | `docker compose run --rm footprint` | Starts each backend 10 times, and prints how fast it starts, its memory when idle, and its image's size | About 95 s |
 | `docker compose up -d --wait llama-cpp` | Starts llama.cpp with a small real model, to put behind a backend ([how](docs/llama-cpp.md)) | About 80 s the first time, which downloads 533 MB |

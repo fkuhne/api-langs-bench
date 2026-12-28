@@ -47,6 +47,12 @@ x-node-environment: &node-environment
   <<: *backend-environment
   NODE_OPTIONS: --max-old-space-size-percentage=${NODE_HEAP_PERCENT:-75}
 
+# The Java backend's settings: the contract's, the JVM's heap at 75% of the container's memory, and
+# an exit once it's full, instead of a JVM that stays up and no longer answers (spec/decisions/0038).
+x-java-environment: &java-environment
+  <<: *backend-environment
+  JDK_JAVA_OPTIONS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-75} -XX:+ExitOnOutOfMemoryError
+
 services:
   # The Python backend: FastAPI on uvicorn (spec/decisions/0014).
   python-fastapi:
@@ -148,6 +154,33 @@ services:
       test:
         - CMD
         - /app/server
+        - healthcheck
+      start_period: 30s
+      start_interval: 1s
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
+      timeout: 5s
+      retries: 3
+
+  # The Java backend, on Spring Boot (spec/decisions/0038): docker compose up -d --wait java-spring
+  java-spring:
+    build:
+      context: backends/java
+      target: runtime
+      additional_contexts:
+        contract: contract
+    environment: *java-environment
+    cpus: ${BACKEND_CPUS:-1}
+    mem_limit: ${BACKEND_MEMORY:-512m}
+    cpuset: ${BACKEND_CPUSET:-}
+    ulimits: *backend-ulimits
+    ports:
+      - 127.0.0.1:${JAVA_SPRING_PORT:-8005}:8000
+    healthcheck:
+      test:
+        - CMD
+        - java
+        - -jar
+        - application.jar
         - healthcheck
       start_period: 30s
       start_interval: 1s
@@ -335,6 +368,20 @@ services:
         && cargo clippy --locked --all-targets -- -D warnings
         && cargo llvm-cov --locked --fail-under-lines 90
 
+  # The Java backend's gates: docker compose run --rm java-checks
+  # After a dependency changes, run `docker compose build java-checks` first.
+  java-checks:
+    build:
+      context: backends/java
+      target: dev
+      additional_contexts:
+        contract: contract
+    profiles: [tools]
+    volumes:
+      - ./backends/java/src:/app/src:ro
+      - ./contract:/contract:ro
+    command: ["mvn", "-o", "-B", "-ntp", "verify"]
+
   # The Node.js backend's gates: docker compose run --rm node-checks
   # After a dependency changes, run `docker compose build node-checks` first.
   node-checks:
@@ -421,6 +468,8 @@ services:
         condition: service_healthy
       rust-axum:
         condition: service_healthy
+      java-spring:
+        condition: service_healthy
       node-express:
         condition: service_healthy
       fake-server:
@@ -438,6 +487,7 @@ services:
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
       RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
+      JAVA_SPRING_PORT: ${JAVA_SPRING_PORT:-8005}
       NODE_EXPRESS_PORT: ${NODE_EXPRESS_PORT:-8006}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       LLAMA_PORT: ${LLAMA_PORT:-8020}
@@ -449,6 +499,7 @@ services:
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
+      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-75}
       NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
@@ -477,6 +528,8 @@ services:
         condition: service_healthy
       rust-axum:
         condition: service_healthy
+      java-spring:
+        condition: service_healthy
       node-express:
         condition: service_healthy
       fake-server:
@@ -493,12 +546,14 @@ services:
       GO_NETHTTP_PORT: ${GO_NETHTTP_PORT:-8002}
       GO_GIN_PORT: ${GO_GIN_PORT:-8003}
       RUST_AXUM_PORT: ${RUST_AXUM_PORT:-8004}
+      JAVA_SPRING_PORT: ${JAVA_SPRING_PORT:-8005}
       NODE_EXPRESS_PORT: ${NODE_EXPRESS_PORT:-8006}
       FAKE_SERVER_PORT: ${FAKE_SERVER_PORT:-8010}
       HEALTHCHECK_INTERVAL: ${HEALTHCHECK_INTERVAL:-30s}
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
+      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-75}
       NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
@@ -562,6 +617,16 @@ services:
       - ./backends/rust:/src
     entrypoint: ["cargo"]
 
+  # Maven, for the Java backend. To format its code: docker compose run --rm mvn spotless:apply
+  mvn:
+    image: maven:3.10.3-eclipse-temurin-25
+    profiles: [tools]
+    volumes:
+      - ./backends/java:/app
+      - maven-repository:/root/.m2
+    working_dir: /app
+    entrypoint: ["mvn", "-B", "-ntp"]
+
   # The Node.js backend's package-lock.json, after a version changes in its package.json:
   #   docker compose run --rm npm install --package-lock-only
   # Then `docker compose build node-checks`.
@@ -591,4 +656,5 @@ volumes:
   # llama.cpp's model, downloaded once.
   llama-models:
   golangci-lint-cache:
+  maven-repository:
   rust-target:
