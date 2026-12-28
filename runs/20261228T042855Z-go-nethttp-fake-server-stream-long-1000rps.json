@@ -1,0 +1,267 @@
+{
+  "schema": 11,
+  "id": "20261228T042855Z-go-nethttp-fake-server-stream-long-1000rps",
+  "started_at": "2026-12-28T04:28:55Z",
+  "campaign": {
+    "id": "20261228T042520Z",
+    "options": {
+      "upstream": [
+        "fake-server"
+      ],
+      "workload": [
+        "stream-long"
+      ],
+      "backend": [
+        "python-fastapi",
+        "go-nethttp",
+        "go-gin",
+        "rust-axum",
+        "java-spring",
+        "node-express"
+      ],
+      "rate": [
+        200,
+        1000
+      ],
+      "passes": 1
+    }
+  },
+  "pass": 1,
+  "rate_from": "--rate",
+  "asleep_s": 0.0,
+  "target": "go-nethttp-fake-server",
+  "backend": {
+    "service": "go-nethttp",
+    "image": "sha256:3c85c2b2aede5a34cb8086138214220e297140f1a9189ba3b19e316e04c09792",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      },
+      "go_memory_limit": "460MiB",
+      "runtime_options": null
+    },
+    "stopped": {
+      "exit_code": 137,
+      "out_of_memory": true
+    }
+  },
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:a046775fa74fc335613e22a0d43fa1d0427d81acbf036447419f6062df108c24",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null,
+      "go_memory_limit": null,
+      "runtime_options": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-long",
+    "method": "POST",
+    "path": "/api/chat/stream",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 250
+      }
+    },
+    "rate_per_s": 1000,
+    "duration_s": 30,
+    "warmup_s": 10,
+    "connections": 3540,
+    "due_ms": 2540,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "990",
+      "--latency-correction",
+      "-c",
+      "3505",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 250}}",
+      "http://go-nethttp:8000/api/chat/stream"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "b22b4b698de63de8a4b839f5a7ee187b765c0731",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.082,
+      "p99_late_ms": 6.946
+    }
+  },
+  "warmup": {
+    "requests": 9999
+  },
+  "results": {
+    "requests": 0,
+    "requests_due": 29700,
+    "rate_per_s": 0.0,
+    "rate_kept": false,
+    "statuses": {},
+    "errors": {},
+    "size_bytes": 0,
+    "answer_bytes": 9216,
+    "complete": false,
+    "latency_ms": {
+      "min": null,
+      "mean": null,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "first_byte_ms": {
+      "p50": null,
+      "p95": null,
+      "p99": null
+    }
+  },
+  "oha": {
+    "failed": "Error: DNS error: no records found for Query { name: Name(\"go-nethttp.\"), query_type: AAAA, query_class: IN }"
+  },
+  "stream": {
+    "rate_per_s": 10,
+    "leave_after": 3,
+    "streams": 300,
+    "failed": 300,
+    "timed": {
+      "streams": 0,
+      "gaps": 0,
+      "gap_ms": {
+        "p50": null,
+        "p90": null,
+        "p99": null,
+        "p99.9": null,
+        "max": null
+      },
+      "lateness_ms": {
+        "min": null,
+        "p50": null,
+        "p90": null,
+        "p99": null,
+        "p99.9": null,
+        "max": null
+      },
+      "end_ms": {
+        "p50": null,
+        "p90": null,
+        "p99": null,
+        "p99.9": null,
+        "max": null
+      },
+      "joined": null,
+      "gap_histogram": {
+        "bin_ms": 0.1,
+        "counts": {}
+      }
+    },
+    "leaves": {
+      "left": 0,
+      "seen": 0,
+      "not_stopped": 0,
+      "stop_ms": {
+        "p50": null,
+        "p90": null,
+        "p99": null,
+        "p99.9": null,
+        "max": null
+      },
+      "tokens_after": {
+        "max": null
+      }
+    }
+  },
+  "resources": {
+    "backend": null,
+    "upstream": {
+      "reads": 301,
+      "seconds": 29.9,
+      "memory_bytes": {
+        "first": 137048064,
+        "median": 137048064,
+        "max": 137048064,
+        "max_by_kind": {
+          "anon": 136134656,
+          "file": 0,
+          "sock": 0,
+          "rest": 913408
+        }
+      },
+      "cpu": {
+        "seconds": 0.0,
+        "user_s": 0.0,
+        "system_s": 0.0,
+        "cpus": 0.0,
+        "ms_per_request": null,
+        "periods": 0,
+        "throttled_periods": 0,
+        "throttled_s": 0.0
+      }
+    },
+    "machine": {
+      "busy": 0.034,
+      "steal": 0.0
+    }
+  }
+}

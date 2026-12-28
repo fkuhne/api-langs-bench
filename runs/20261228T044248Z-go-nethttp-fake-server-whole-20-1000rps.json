@@ -1,0 +1,347 @@
+{
+  "schema": 11,
+  "id": "20261228T044248Z-go-nethttp-fake-server-whole-20-1000rps",
+  "started_at": "2026-12-28T04:42:48Z",
+  "campaign": {
+    "id": "20261228T044012Z",
+    "options": {
+      "upstream": [
+        "fake-server"
+      ],
+      "workload": [
+        "whole-20"
+      ],
+      "backend": [
+        "python-fastapi",
+        "go-nethttp",
+        "go-gin",
+        "rust-axum",
+        "java-spring",
+        "node-express"
+      ],
+      "rate": [
+        500,
+        1000
+      ],
+      "passes": 1
+    }
+  },
+  "pass": 1,
+  "rate_from": "--rate",
+  "asleep_s": 0.0,
+  "target": "go-nethttp-fake-server",
+  "backend": {
+    "service": "go-nethttp",
+    "image": "sha256:3c85c2b2aede5a34cb8086138214220e297140f1a9189ba3b19e316e04c09792",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      },
+      "go_memory_limit": "460MiB",
+      "runtime_options": null
+    },
+    "stopped": null
+  },
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:a046775fa74fc335613e22a0d43fa1d0427d81acbf036447419f6062df108c24",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null,
+      "go_memory_limit": null,
+      "runtime_options": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "whole-20",
+    "method": "POST",
+    "path": "/api/chat",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 20
+      }
+    },
+    "rate_per_s": 1000,
+    "duration_s": 30,
+    "warmup_s": 10,
+    "connections": 1240,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "1000",
+      "--latency-correction",
+      "-c",
+      "1240",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 20}}",
+      "http://go-nethttp:8000/api/chat"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "b22b4b698de63de8a4b839f5a7ee187b765c0731",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.071,
+      "p99_late_ms": 2.564
+    }
+  },
+  "warmup": {
+    "requests": 9998
+  },
+  "results": {
+    "requests": 30000,
+    "requests_due": 30000,
+    "rate_per_s": 1000.0,
+    "rate_kept": true,
+    "statuses": {
+      "200": 30000
+    },
+    "errors": {},
+    "size_bytes": 7290000,
+    "answer_bytes": 243,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.245,
+      "mean": 241.184,
+      "p50": 241.035,
+      "p95": 241.971,
+      "p99": 244.425,
+      "max": 254.178
+    },
+    "first_byte_ms": {
+      "p50": 241.013,
+      "p95": 241.931,
+      "p99": 244.223
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.243268284,
+      "slowest": 0.254178078,
+      "fastest": 0.240245127,
+      "average": 0.24118421191496647,
+      "requestsPerSec": 991.9562832391134,
+      "totalData": 7290000,
+      "sizePerRequest": 243,
+      "sizePerSec": 241045.37682710457
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 991.9562832391134,
+      "latency_ms": {
+        "min": 240.245,
+        "mean": 241.184,
+        "p50": 241.035,
+        "p95": 241.971,
+        "p99": 244.425,
+        "max": 254.178
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240245127": 1,
+      "0.2416384221": 26299,
+      "0.2430317172": 3166,
+      "0.2444250123": 235,
+      "0.2458183074": 141,
+      "0.2472116025": 58,
+      "0.24860489759999999": 41,
+      "0.24999819269999998": 25,
+      "0.2513914878": 16,
+      "0.25278478289999995": 10,
+      "0.254178078": 8
+    },
+    "latencyPercentiles": {
+      "p10": 0.240653889,
+      "p25": 0.240798425,
+      "p50": 0.241035092,
+      "p75": 0.241390909,
+      "p90": 0.241702823,
+      "p95": 0.241971483,
+      "p99": 0.244424852,
+      "p99.9": 0.250374458,
+      "p99.99": 0.253902753
+    },
+    "firstByteHistogram": {
+      "0.240240002": 1,
+      "0.2416290471": 26476,
+      "0.2430180922": 3015,
+      "0.2444071373": 229,
+      "0.2457961824": 124,
+      "0.2471852275": 57,
+      "0.24857427259999998": 40,
+      "0.2499633177": 26,
+      "0.2513523628": 16,
+      "0.2527414079": 8,
+      "0.254130453": 8
+    },
+    "firstBytePercentiles": {
+      "p10": 0.240635359,
+      "p25": 0.240778234,
+      "p50": 0.241012788,
+      "p75": 0.241369429,
+      "p90": 0.241678173,
+      "p95": 0.241931328,
+      "p99": 0.244223261,
+      "p99.9": 0.250259909,
+      "p99.99": 0.253697722
+    },
+    "rps": {
+      "mean": 1002.4453174473622,
+      "stddev": 142.14192260206764,
+      "max": 3421.201183741481,
+      "min": 4.1201887402427335,
+      "percentiles": {
+        "p10": 912.0952957164833,
+        "p25": 951.9012621377527,
+        "p50": 1005.0298393362898,
+        "p75": 1041.8526807807975,
+        "p90": 1088.2798068957286,
+        "p95": 1119.514658054126,
+        "p99": 1308.1983482284923,
+        "p99.9": 2659.234669844452,
+        "p99.99": 3421.201183741481
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.00018752534516129046,
+        "fastest": 2.2333e-05,
+        "slowest": 0.008736429
+      },
+      "DNSLookup": {
+        "average": 1.4205340322580647e-05,
+        "fastest": 1.083e-06,
+        "slowest": 0.002457767
+      },
+      "firstByte": {
+        "average": 0.24116097623616561,
+        "fastest": 0.240240002,
+        "slowest": 0.254130453
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 30000
+    },
+    "errorDistribution": {}
+  },
+  "stream": null,
+  "resources": {
+    "backend": {
+      "reads": 304,
+      "seconds": 30.3,
+      "memory_bytes": {
+        "first": 60096512,
+        "median": 62300160,
+        "max": 63094784,
+        "max_by_kind": {
+          "anon": 58839040,
+          "file": 0,
+          "sock": 0,
+          "rest": 4255744
+        }
+      },
+      "cpu": {
+        "seconds": 12.118,
+        "user_s": 6.276,
+        "system_s": 5.842,
+        "cpus": 0.4,
+        "ms_per_request": 0.4039,
+        "periods": 303,
+        "throttled_periods": 0,
+        "throttled_s": 0.0
+      }
+    },
+    "upstream": {
+      "reads": 304,
+      "seconds": 30.3,
+      "memory_bytes": {
+        "first": 17207296,
+        "median": 17215488,
+        "max": 17481728,
+        "max_by_kind": {
+          "anon": 16199680,
+          "file": 0,
+          "sock": 8192,
+          "rest": 1273856
+        }
+      },
+      "cpu": {
+        "seconds": 8.232,
+        "user_s": 4.413,
+        "system_s": 3.819,
+        "cpus": 0.272,
+        "ms_per_request": 0.2744,
+        "periods": 0,
+        "throttled_periods": 0,
+        "throttled_s": 0.0
+      }
+    },
+    "machine": {
+      "busy": 0.235,
+      "steal": 0.0
+    }
+  }
+}
