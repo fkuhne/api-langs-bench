@@ -14,4 +14,4 @@ Then open `http://127.0.0.1:8030`. `WEB_PORT` in `.env` changes the port. If you
 
 **While a run is on, leave the page alone.** An open page asks every 5 s how far the runner has got, and the server reads no other file. Whether that changes a run hasn't been measured yet. Stopping the service, or `docker compose down`, stops its run first.
 
-**Checked on 2026-12-28,** on the Mac: it reads the 669 runs in `runs/`, back to the first schema, in 1.2 s, once. A run started from it, then stopped after a few seconds, ended with code 130, saved nothing, and left every backend running, as Ctrl-C does in a terminal.
+**Checked on 2026-12-28,** on the Mac: it reads the 669 runs in `runs/`, back to the first schema, in 1.2 s, once. A run started from it, then stopped after a few seconds, ended with code 130, saved nothing, and left every backend running, as Ctrl-C does in a terminal. Nine runs started from it have the same files, commands and limits as those started from a terminal.

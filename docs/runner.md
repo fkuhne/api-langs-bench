@@ -694,6 +694,48 @@ Two earlier checks, on 2026-12-15, found four faults in the runner, each fixed b
 - **When the backend was killed during the warm-up,** oha failed too: the backend's name no longer resolved. Such a run is also saved, with oha's error.
 - **The Mac slept on battery,** twice, for 17 and 55 minutes. Docker's VM stopped with it, and the runs it spanned measured the pause. Each run now records `asleep_s`, how far the wall clock ran ahead of the monotonic clock, which stops during a sleep. A run the machine slept through for a second or more is made again, up to three times, and left out of the tables.
 
+## A check of the six backends, on 2026-12-28
+
+48 runs of `stream-20`, one pass, on the Mac below: the first with Rust, Java and Node.js. They check that every backend can be measured, and they show an order of size. They aren't the report's numbers: one run each, on a Mac ([0015](../spec/decisions/0015-keep-docker-and-take-the-reports-timing-numbers-from-native-linux.md)).
+
+**Through the fake server,** as with a real upstream. Each answer is due at 240 ms, and the fake server alone gave p50s of 241.1 to 241.4 ms:
+
+| Backend | At | p50, ms | p99, ms | CPUs used | CPU a request, ms | Highest memory, MiB |
+|---|---|---|---|---|---|---|
+| Rust, axum | 100/s | 241.5 | 247.1 | 0.18 | 1.81 | 5.3 |
+| | 1,000/s | 241.4 | 246.4 | 0.58 | 0.59 | 38.5 |
+| | 2,000/s | 241.6 | 246.5 | 0.70 | 0.35 | 72.2 |
+| Go, `net/http` | 100/s | 241.6 | 249.7 | 0.27 | 2.77 | 12.1 |
+| | 1,000/s | 241.3 | 251.8 | 0.79 | 0.80 | 82.6 |
+| | 2,000/s | 241.5 | 271.5 | 0.93 | 0.47 | 162.1 |
+| Go, Gin | 100/s | 241.7 | 248.1 | 0.26 | 2.66 | 14.4 |
+| | 1,000/s | 241.3 | 253.2 | 0.78 | 0.79 | 91.3 |
+| | 2,000/s | 241.3 | 274.0 | 0.92 | 0.47 | 182.0 |
+| Node.js, Express | 100/s | 241.9 | 250.8 | 0.30 | 3.02 | 61.1 |
+| | 1,000/s | 241.4 | 249.9 | 0.70 | 0.70 | 96.8 |
+| | 2,000/s, late | 280.4 | 469.3 | 0.99 | 0.51 | 180.1 |
+| Java, Spring Boot | 100/s, heap at 75% | 242.0 | 249.2 | 0.41 | 4.13 | 175.9 |
+| | 500/s | 241.9 | 273.5 | 0.71 | 1.44 | 435.5 |
+| | 1,000/s, not kept | 6,920.8 | 10,068.4 | 1.00 | 1.43 | 467.3 |
+| | 2,000/s, stopped | none | none | none | none | none |
+| Python, FastAPI | 100/s | 243.2 | 252.0 | 0.53 | 5.33 | 51.6 |
+| | 1,000/s, not kept | 11,276.9 | 25,371.6 | 0.99 | 3.02 | 126.2 |
+| | 2,000/s, not kept | 13,982.5 | 26,780.8 | 0.99 | 3.19 | 129.2 |
+
+**From each backend's in-process fake,** Rust, both Go servers and Node.js served 2,000 a second, with p50s of 241.7 to 242.7 ms. Java served 1,000 (p50 240.6 ms, p99 336.5), and didn't keep 2,000. Python didn't keep 1,000.
+
+**What it showed:**
+- **While a backend keeps up, its language hardly shows in the median.** At 100 a second, the six added 0.4 to 2.1 ms to the fake server's own. What differs is the CPU and memory it takes, and the rate at which it stops keeping up.
+- **Rust used the least of both** at each rate, and its p99 didn't move between 100 and 2,000 a second.
+- **Java was killed for its settings, which were then changed.** With its heap at 75% of 512 MiB, the kernel killed it at 1,000 streams a second. At 60%, it isn't ([0041](../spec/decisions/0041-the-jvms-heap-at-60-of-the-containers-memory.md)): its memory peaks at 438 MiB from its own fake at that rate, against 435 computed. Through the fake server it then runs out of CPU instead. At 2,000 a second it ran out of heap during the warm-up, and stopped, so it has no numbers.
+- **Java's memory says little below its limit:** its heap grows to its maximum before the collector works hard.
+- **A client that leaves is noticed later in Java:** 20 ms at the median at 100 a second, against 0.5 to 1.2 ms for the others. Servlets give no notice, so it's seen when a later token can't be written, and a token goes out every 10 ms.
+
+**How it ran:**
+- **Machine:** an Apple M3 with 8 cores and 8 GB, on macOS 14.3, on power; Docker 29.5.2 in Colima's VM, with 4 CPUs and 5 GiB. The backends ran on cores 2 and 3, the helpers on 0 and 1.
+- **Commands:** with `BACKEND_CPUSET=2,3` and `HELPER_CPUSET=0,1`, `docker compose run --rm runner --passes 1 --workload stream-20 --rate 100 --rate 1000 --rate 2000`. Then Java again, with its heap at 60%, at 500, 1,000 and 2,000, started from the [web UI](web-ui.md).
+- **Files:** schema 11, all with `"dirty": false`. The 39 of the first full run, `20261228T005707Z`, are from commit `96a08d4`. The nine of Java's second are from `995441c`. Java's rows above are from the second, but for its 100 a second.
+
 ## Making the numbers
 
 The numbers are made on the machine the owner names, with one command. On that machine:

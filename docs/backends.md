@@ -303,7 +303,7 @@ The same oha command, with `-z 5s`, ran first as the warm-up. Connections were f
 
 ## Start-up, idle memory and image size
 
-Measured together on 2026-12-27, by plan step 3.4's command ([0034](../spec/decisions/0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md)), on the machine named at the top of this page. These replace the numbers taken by hand as each backend was built:
+Measured together on 2026-12-28, by plan step 3.4's command ([0034](../spec/decisions/0034-resources-read-from-dockers-api-in-every-run-and-a-short-command-for-start-up.md)), on the machine named at the top of this page:
 
 ```text
 docker compose run --rm footprint
@@ -311,13 +311,16 @@ docker compose run --rm footprint
 
 | Backend | Starts | Ready after, ms | Of it, after Docker's answer, ms | Idle memory, MiB | Image, unpacked, MiB |
 |---|---|---|---|---|---|
-| `python-fastapi` | 10 | 656.4 (577.7 to 2687.5) | 571.8 (469.8 to 2265.6) | 46.0 (46.0 to 46.0) | 182.4 |
-| `go-nethttp` | 10 | 112.5 (76.6 to 221.4) | 1.6 (0.9 to 4.5) | 1.7 (1.7 to 1.7) | 12.8 |
-| `go-gin` | 10 | 206.8 (82.6 to 369.6) | 3.5 (1.0 to 7.1) | 2.4 (2.4 to 2.6) | 31.9 |
+| `python-fastapi` | 10 | 596.0 (561.8 to 745.9) | 525.0 (490.8 to 647.7) | 46.0 (46.0 to 46.0) | 182.4 |
+| `go-nethttp` | 10 | 72.7 (62.6 to 92.0) | 1.1 (0.9 to 8.9) | 1.7 (1.6 to 1.7) | 12.8 |
+| `go-gin` | 10 | 73.6 (60.4 to 91.3) | 1.3 (0.7 to 6.1) | 2.3 (2.3 to 2.4) | 31.9 |
+| `rust-axum` | 10 | 69.2 (57.8 to 90.8) | 1.4 (0.8 to 2.5) | 0.8 (0.8 to 0.8) | 45.4 |
+| `java-spring` | 10 | 2160.2 (2057.8 to 2309.4) | 2086.2 (1968.9 to 2237.0) | 115.9 (110.3 to 117.5) | 342.2 |
+| `node-express` | 10 | 240.6 (203.0 to 365.8) | 126.6 (100.8 to 264.6) | 37.5 (37.1 to 37.6) | 279.3 |
 
-- **How:** each start is a new container, timed from asking Docker to start it until `/api/health/ready` answers 200. Idle memory is read 5 s later, in the last three starts. The image is the bytes of `docker export`. It took about 95 s, with the backends on cores 2 and 3, from commit `77287e9`: `runs/20261227T195308Z-footprint.json`.
-- **Read the time after Docker's answer.** Docker's own work took 75 to 422 ms, more than a Go server's whole start, so Gin's 207 ms against `net/http`'s 113 is Docker's variation, not Gin's. Both Go servers were ready within 7.1 ms of Docker's answer.
-- **Python's first start took 2.7 s,** and the nine after it 578 to 800 ms. Its files weren't in the machine's cache yet, most likely; that isn't checked.
+- **How:** each start is a new container, timed from asking Docker to start it until `/api/health/ready` answers 200. Idle memory is read 5 s later, in the last three starts. The image is the bytes of `docker export`. The backends ran on cores 2 and 3, from commit `96a08d4`: `runs/20261228T005408Z-footprint.json`. Java's heap was then at 75% of the memory; it's 60% since ([0041](../spec/decisions/0041-the-jvms-heap-at-60-of-the-containers-memory.md)).
+- **Read the time after Docker's answer.** Docker's own work took most of a Go or Rust server's whole start: each was ready within 8.9 ms of Docker's answer.
+- **A day earlier,** with three backends, Docker was slower: `net/http` was ready after 112.5 ms and Gin after 206.8, within 7.1 ms of Docker's answer in both (`runs/20261227T195308Z-footprint.json`).
 
 ## The upstream client
 

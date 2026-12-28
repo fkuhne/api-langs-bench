@@ -29,7 +29,7 @@ Go had the same problem, and got a limit 10% under the container's ([0030](0030-
 
 ## Assumptions to verify
 
-- [ ] It isn't killed at the rates it serves. Check with the same runs, and in the full run.
+- [x] It isn't killed at the rates it serves. *Checked* on 2026-12-28 with nine runs: at 1,000 streams a second from its own fake it peaked at 438 MiB, and through the fake server at 467, out of CPU but not killed ([runner](../../docs/runner.md#a-check-of-the-six-backends-on-2026-12-28)).
 
 ## Sources
 

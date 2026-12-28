@@ -38,7 +38,7 @@ The first report compares five languages: Python, Go, Rust, Java and JavaScript,
 
 ## Assumptions to verify
 
-- [ ] Three backends in two languages were enough to find the harness's mistakes. Check when Rust arrives: count what had to change in the shared code. Carried over from 0002.
+- [x] Three backends in two languages were enough to find the harness's mistakes. Carried over from 0002. *Not quite:* Rust and Node.js changed nothing but the list of backends, and tests that named three. Java changed the method twice, on 2026-12-28: the conformance suite warms each backend up before timing it ([0038](0038-the-java-backend-spring-boot-on-virtual-threads-with-apache-httpclient.md)), and a run's warm-up went from 5 to 10 s ([0039](0039-ten-seconds-of-warm-up-for-every-backend.md)).
 - [ ] One framework per language is a fair picture of that language. The two Go backends say how far a framework alone moves the numbers.
 
 ## Sources
