@@ -217,7 +217,7 @@ docker run --rm -i --network api-langs-bench_default python:3.14.8-slim-trixie \
 - **Versions:** Spring Boot 4.2.1, with Spring MVC on Tomcat 11.0.30, and Apache HttpClient 5.6.5, on Java 25.
 - **The routes** ([`ChatController.java`](../backends/java/src/main/java/io/github/fkuhne/langsbench/ChatController.java)): a `@RestController`, with Spring's `SseEmitter` for the stream. Each request, and each stream, has a virtual thread of its own.
 - **The upstream client** ([`UpstreamLlm.java`](../backends/java/src/main/java/io/github/fkuhne/langsbench/UpstreamLlm.java)): one Apache HttpClient, whose pool is bounded by `LLM_MAX_CONNECTIONS`.
-- **The production set-up:** one process, the heap at 75% of the container's memory, an exit when it's full, and no line per request.
+- **The production set-up:** one process, the heap at 60% of the container's memory ([0041](../spec/decisions/0041-the-jvms-heap-at-60-of-the-containers-memory.md)), an exit when it's full, and no line per request.
 - **The image:** the application's layers, extracted as Spring Boot's guide does, on `eclipse-temurin:25.0.5.1_2-jre-noble`, with a user that isn't root: 493 MB in `docker images`.
 - **Started with** `docker compose up -d --wait java-spring`, on `127.0.0.1:8005`.
 - **How late it is when idle:** with one request at a time, every 20 ms and no fake delay, a whole answer took 2.6 ms at the median, against 0.8 ms for `net/http`; back to back, 0.40 ms against 0.08 ms (our runs on 2026-12-28, on the machine above, not saved as runs).

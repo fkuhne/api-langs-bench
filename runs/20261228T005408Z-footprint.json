@@ -1,0 +1,420 @@
+{
+  "schema": "footprint-1",
+  "id": "20261228T005408Z-footprint",
+  "started_at": "2026-12-28T00:54:08Z",
+  "backends": [
+    {
+      "service": "python-fastapi",
+      "image": "sha256:d64bee41eba0b7acb062d9106c73a43a22cc37e85af623661dc6b69a225d5395",
+      "image_unpacked_bytes": 191233024,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": null,
+        "runtime_options": null
+      },
+      "ready_ms": [
+        745.9,
+        679.3,
+        580.4,
+        579.5,
+        561.8,
+        571.5,
+        611.5,
+        569.6,
+        620.6,
+        685.4
+      ],
+      "docker_ms": [
+        98.2,
+        90.1,
+        64.3,
+        70.3,
+        71.0,
+        65.2,
+        77.7,
+        68.5,
+        81.8,
+        95.0
+      ],
+      "idle_memory_bytes": [
+        48267264,
+        48275456,
+        48267264
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 46358528,
+          "file": 0,
+          "sock": 0,
+          "rest": 1908736
+        },
+        {
+          "anon": 46362624,
+          "file": 0,
+          "sock": 0,
+          "rest": 1912832
+        },
+        {
+          "anon": 46358528,
+          "file": 0,
+          "sock": 0,
+          "rest": 1908736
+        }
+      ]
+    },
+    {
+      "service": "go-nethttp",
+      "image": "sha256:3c85c2b2aede5a34cb8086138214220e297140f1a9189ba3b19e316e04c09792",
+      "image_unpacked_bytes": 13469184,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": "460MiB",
+        "runtime_options": null
+      },
+      "ready_ms": [
+        86.7,
+        70.8,
+        69.3,
+        74.6,
+        62.6,
+        66.0,
+        76.0,
+        64.8,
+        92.0,
+        88.7
+      ],
+      "docker_ms": [
+        80.8,
+        69.9,
+        68.4,
+        73.5,
+        61.7,
+        64.1,
+        74.9,
+        63.9,
+        90.1,
+        79.8
+      ],
+      "idle_memory_bytes": [
+        1650688,
+        1802240,
+        1806336
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 1130496,
+          "file": 0,
+          "sock": 0,
+          "rest": 520192
+        },
+        {
+          "anon": 1273856,
+          "file": 0,
+          "sock": 0,
+          "rest": 528384
+        },
+        {
+          "anon": 1277952,
+          "file": 0,
+          "sock": 0,
+          "rest": 528384
+        }
+      ]
+    },
+    {
+      "service": "go-gin",
+      "image": "sha256:efe84da29b2dc8d12a9837969b69bc07a4bf2226a1ba11f537fa751e394bec9f",
+      "image_unpacked_bytes": 33488384,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": "460MiB",
+        "runtime_options": null
+      },
+      "ready_ms": [
+        87.5,
+        73.6,
+        60.4,
+        91.2,
+        75.3,
+        64.4,
+        68.0,
+        70.0,
+        91.3,
+        73.6
+      ],
+      "docker_ms": [
+        82.5,
+        72.9,
+        59.6,
+        90.0,
+        74.3,
+        63.0,
+        66.0,
+        69.2,
+        85.2,
+        69.6
+      ],
+      "idle_memory_bytes": [
+        2416640,
+        2482176,
+        2445312
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 1863680,
+          "file": 0,
+          "sock": 0,
+          "rest": 552960
+        },
+        {
+          "anon": 1929216,
+          "file": 0,
+          "sock": 0,
+          "rest": 552960
+        },
+        {
+          "anon": 1888256,
+          "file": 0,
+          "sock": 0,
+          "rest": 557056
+        }
+      ]
+    },
+    {
+      "service": "rust-axum",
+      "image": "sha256:5d6c654351eb623c05e665e385d0601c6027680303240361360b3d34dd630313",
+      "image_unpacked_bytes": 47562240,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": null,
+        "runtime_options": null
+      },
+      "ready_ms": [
+        71.2,
+        61.6,
+        57.8,
+        60.8,
+        69.9,
+        62.7,
+        68.4,
+        70.0,
+        83.4,
+        90.8
+      ],
+      "docker_ms": [
+        69.3,
+        60.8,
+        56.9,
+        58.3,
+        69.1,
+        61.8,
+        67.5,
+        68.2,
+        81.6,
+        88.9
+      ],
+      "idle_memory_bytes": [
+        823296,
+        811008,
+        806912
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 450560,
+          "file": 0,
+          "sock": 0,
+          "rest": 372736
+        },
+        {
+          "anon": 450560,
+          "file": 0,
+          "sock": 0,
+          "rest": 360448
+        },
+        {
+          "anon": 446464,
+          "file": 0,
+          "sock": 0,
+          "rest": 360448
+        }
+      ]
+    },
+    {
+      "service": "java-spring",
+      "image": "sha256:081cc5aaad783ab077dc1bc5f7211fa0273a84e60c4104e1490259d268e17645",
+      "image_unpacked_bytes": 358851072,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": null,
+        "runtime_options": "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+      },
+      "ready_ms": [
+        2309.4,
+        2057.8,
+        2107.2,
+        2230.5,
+        2094.9,
+        2204.9,
+        2160.5,
+        2159.8,
+        2183.9,
+        2157.4
+      ],
+      "docker_ms": [
+        72.4,
+        88.9,
+        84.9,
+        91.0,
+        77.2,
+        93.8,
+        75.0,
+        73.0,
+        119.4,
+        65.8
+      ],
+      "idle_memory_bytes": [
+        121556992,
+        123166720,
+        115621888
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 120029184,
+          "file": 0,
+          "sock": 0,
+          "rest": 1527808
+        },
+        {
+          "anon": 121651200,
+          "file": 0,
+          "sock": 0,
+          "rest": 1515520
+        },
+        {
+          "anon": 114114560,
+          "file": 0,
+          "sock": 0,
+          "rest": 1507328
+        }
+      ]
+    },
+    {
+      "service": "node-express",
+      "image": "sha256:9b12df304087088f52b41d17b179c27d9189543a3e67a485350a4465fb565e9e",
+      "image_unpacked_bytes": 292866560,
+      "limits": {
+        "cpus": 1.0,
+        "memory_bytes": 536870912,
+        "cpuset": "2,3",
+        "open_files": {
+          "soft": 65536,
+          "hard": 65536
+        },
+        "go_memory_limit": null,
+        "runtime_options": "--max-old-space-size-percentage=75"
+      },
+      "ready_ms": [
+        346.5,
+        212.9,
+        223.9,
+        203.0,
+        259.0,
+        223.6,
+        245.6,
+        235.6,
+        365.8,
+        261.9
+      ],
+      "docker_ms": [
+        81.9,
+        91.7,
+        111.6,
+        102.2,
+        127.0,
+        104.4,
+        127.4,
+        101.3,
+        126.6,
+        85.3
+      ],
+      "idle_memory_bytes": [
+        38928384,
+        39473152,
+        39301120
+      ],
+      "idle_by_kind": [
+        {
+          "anon": 36749312,
+          "file": 0,
+          "sock": 0,
+          "rest": 2179072
+        },
+        {
+          "anon": 37298176,
+          "file": 0,
+          "sock": 0,
+          "rest": 2174976
+        },
+        {
+          "anon": 37101568,
+          "file": 0,
+          "sock": 0,
+          "rest": 2199552
+        }
+      ]
+    }
+  ],
+  "idle_after_s": 5,
+  "repository": {
+    "commit": "96a08d4b3813848305625a532e9636460e18a998",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 3.275,
+      "p99_late_ms": 5.362
+    }
+  }
+}

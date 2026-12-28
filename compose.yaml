@@ -47,11 +47,11 @@ x-node-environment: &node-environment
   <<: *backend-environment
   NODE_OPTIONS: --max-old-space-size-percentage=${NODE_HEAP_PERCENT:-75}
 
-# The Java backend's settings: the contract's, the JVM's heap at 75% of the container's memory, and
-# an exit once it's full, instead of a JVM that stays up and no longer answers (spec/decisions/0038).
+# The Java backend's settings: the contract's, the JVM's heap at 60% of the container's memory, and
+# an exit once it's full, instead of a JVM that stays up and no longer answers (spec/decisions/0038, spec/decisions/0041).
 x-java-environment: &java-environment
   <<: *backend-environment
-  JDK_JAVA_OPTIONS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-75} -XX:+ExitOnOutOfMemoryError
+  JDK_JAVA_OPTIONS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-60} -XX:+ExitOnOutOfMemoryError
 
 services:
   # The Python backend: FastAPI on uvicorn (spec/decisions/0014).
@@ -499,7 +499,7 @@ services:
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
-      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-75}
+      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-60}
       NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}
@@ -553,7 +553,7 @@ services:
       BACKEND_CPUS: ${BACKEND_CPUS:-1}
       BACKEND_MEMORY: ${BACKEND_MEMORY:-512m}
       GO_MEMORY_LIMIT: ${GO_MEMORY_LIMIT:-460MiB}
-      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-75}
+      JAVA_HEAP_PERCENT: ${JAVA_HEAP_PERCENT:-60}
       NODE_HEAP_PERCENT: ${NODE_HEAP_PERCENT:-75}
       BACKEND_CPUSET: ${BACKEND_CPUSET:-}
       HELPER_CPUSET: ${HELPER_CPUSET:-}

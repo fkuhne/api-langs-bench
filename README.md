@@ -84,7 +84,7 @@ Then check that every backend does the same work, and measure them:
 | Command | What it does | Time |
 |---|---|---|
 | `docker compose run --rm conformance` | Sends every backend the same requests, alone and through the fake server, and checks each answer and each fake's timing: 1,233 checks | About 7 minutes, once its images are built |
-| `docker compose run --rm runner --passes 1` | Sends each backend three workloads, each at five rates, then searches each one's ceiling: the highest rate it serves. Does so from each backend's own fake and through the fake server; saves each run in [`runs/`](runs/README.md); and prints tables for each workload, with what each backend added over its upstream, the CPU and memory it used, and each ceiling | About 2.5 hours |
+| `docker compose run --rm runner --passes 1` | Sends each backend three workloads, each at five rates, then searches each one's ceiling: the highest rate it serves. Does so from each backend's own fake and through the fake server; saves each run in [`runs/`](runs/README.md); and prints tables for each workload, with what each backend added over its upstream, the CPU and memory it used, and each ceiling | About 5 hours |
 | `docker compose up -d --wait web` | Starts a web page on port 8030: the runs, the backends compared, and a run started or stopped ([how](docs/web-ui.md)) | A few seconds |
 | `docker compose run --rm footprint` | Starts each backend 10 times, and prints how fast it starts, its memory when idle, and its image's size | About 3 minutes |
 | `docker compose up -d --wait llama-cpp` | Starts llama.cpp with a small real model, to put behind a backend ([how](docs/llama-cpp.md)) | About 80 s the first time, which downloads 533 MB |

@@ -38,7 +38,7 @@ Java is the last language added before the first report ([0033](0033-rust-java-a
 
 ## Assumptions to verify
 
-- [ ] A quarter of the memory is enough for all but the heap. Check in the full run.
+- [x] A quarter of the memory is enough for all but the heap. *It isn't:* the backend was killed at its limit at 1,000 streams a second, and the heap is now 60% ([0041](0041-the-jvms-heap-at-60-of-the-containers-memory.md)).
 
 ## Sources
 

@@ -61,3 +61,4 @@ Don't rewrite a record to change its decision. Write a new record and mark the o
 | [0038](0038-the-java-backend-spring-boot-on-virtual-threads-with-apache-httpclient.md) | The Java backend: Spring Boot on virtual threads, with Apache HttpClient | Accepted | 2026-12-28 |
 | [0039](0039-ten-seconds-of-warm-up-for-every-backend.md) | Ten seconds of warm-up for every backend | Accepted | 2026-12-28 |
 | [0040](0040-the-web-ui-starlette-and-a-page-without-a-build-starting-the-runner-as-a-process.md) | The web UI: Starlette and a page without a build, starting the runner as a process | Accepted | 2026-12-28 |
+| [0041](0041-the-jvms-heap-at-60-of-the-containers-memory.md) | The JVM's heap at 60% of the container's memory | Accepted | 2026-12-28 |

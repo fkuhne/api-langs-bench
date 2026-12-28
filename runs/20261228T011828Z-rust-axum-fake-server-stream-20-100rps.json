@@ -1,0 +1,511 @@
+{
+  "schema": 11,
+  "id": "20261228T011828Z-rust-axum-fake-server-stream-20-100rps",
+  "started_at": "2026-12-28T01:18:28Z",
+  "campaign": {
+    "id": "20261228T005707Z",
+    "options": {
+      "upstream": [
+        "fake",
+        "fake-server"
+      ],
+      "workload": [
+        "stream-20"
+      ],
+      "backend": [
+        "python-fastapi",
+        "go-nethttp",
+        "go-gin",
+        "rust-axum",
+        "java-spring",
+        "node-express"
+      ],
+      "rate": [
+        100,
+        1000,
+        2000
+      ],
+      "passes": 1
+    }
+  },
+  "pass": 1,
+  "rate_from": "--rate",
+  "asleep_s": 0.0,
+  "target": "rust-axum-fake-server",
+  "backend": {
+    "service": "rust-axum",
+    "image": "sha256:5d6c654351eb623c05e665e385d0601c6027680303240361360b3d34dd630313",
+    "limits": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "cpuset": "2,3",
+      "open_files": {
+        "soft": 65536,
+        "hard": 65536
+      },
+      "go_memory_limit": null,
+      "runtime_options": null
+    },
+    "stopped": null
+  },
+  "upstream": {
+    "name": "fake-server",
+    "image": "sha256:a046775fa74fc335613e22a0d43fa1d0427d81acbf036447419f6062df108c24",
+    "limits": {
+      "cpus": 0.0,
+      "memory_bytes": 0,
+      "cpuset": "0,1",
+      "open_files": null,
+      "go_memory_limit": null,
+      "runtime_options": null
+    },
+    "stopped": null
+  },
+  "workload": {
+    "name": "stream-20",
+    "method": "POST",
+    "path": "/api/chat/stream",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "In one sentence, what is an LLM?"
+        }
+      ],
+      "parameters": {
+        "max_tokens": 20
+      }
+    },
+    "rate_per_s": 100,
+    "duration_s": 30,
+    "warmup_s": 10,
+    "connections": 124,
+    "due_ms": 240,
+    "settings": {
+      "LLM_PROVIDER": "fake",
+      "FAKE_ANSWER_TOKENS": "256",
+      "FAKE_REASONING_TOKENS": "0",
+      "FAKE_FIRST_TOKEN_MS": "50",
+      "FAKE_TOKEN_GAP_MS": "10"
+    }
+  },
+  "load_generator": {
+    "name": "oha",
+    "version": "1.16.0",
+    "command": [
+      "/usr/local/bin/oha",
+      "--no-tui",
+      "--output-format",
+      "json",
+      "-z",
+      "30s",
+      "-w",
+      "-q",
+      "90",
+      "--latency-correction",
+      "-c",
+      "112",
+      "-t",
+      "30s",
+      "-m",
+      "POST",
+      "-T",
+      "application/json",
+      "-d",
+      "{\"messages\": [{\"role\": \"user\", \"content\": \"In one sentence, what is an LLM?\"}], \"parameters\": {\"max_tokens\": 20}}",
+      "http://rust-axum:8000/api/chat/stream"
+    ],
+    "cores": [
+      0,
+      1
+    ],
+    "network": {
+      "tcp_tw_reuse": 1,
+      "local_ports": [
+        1024,
+        65535
+      ]
+    }
+  },
+  "repository": {
+    "commit": "96a08d4b3813848305625a532e9636460e18a998",
+    "dirty": false
+  },
+  "machine": {
+    "description": "Apple M3, 8 cores, 8 GB, macOS 14.3, Docker in Colima's VM with 4 CPUs and 5 GiB",
+    "docker": {
+      "version": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS",
+      "kernel": "6.8.0-117-generic",
+      "architecture": "aarch64",
+      "cpus": 4,
+      "memory_bytes": 5142839296
+    },
+    "compose": "5.1.4",
+    "timers": {
+      "sleeps": 200,
+      "gap_ms": 10,
+      "median_late_ms": 2.994,
+      "p99_late_ms": 5.04
+    }
+  },
+  "warmup": {
+    "requests": 1000
+  },
+  "results": {
+    "requests": 2700,
+    "requests_due": 2700,
+    "rate_per_s": 90.0,
+    "rate_kept": true,
+    "statuses": {
+      "200": 2700
+    },
+    "errors": {},
+    "size_bytes": 2354400,
+    "answer_bytes": 872,
+    "complete": true,
+    "latency_ms": {
+      "min": 240.409,
+      "mean": 241.662,
+      "p50": 241.484,
+      "p95": 242.776,
+      "p99": 247.088,
+      "max": 258.888
+    },
+    "first_byte_ms": {
+      "p50": 51.418,
+      "p95": 52.724,
+      "p99": 57.137
+    }
+  },
+  "oha": {
+    "summary": {
+      "successRate": 1.0,
+      "total": 30.23187512,
+      "slowest": 0.258887762,
+      "fastest": 0.240408661,
+      "average": 0.24166206849037028,
+      "requestsPerSec": 89.30971000914877,
+      "totalData": 2354400,
+      "sizePerRequest": 872,
+      "sizePerSec": 77878.06712797773
+    },
+    "metrics": {
+      "success_rate": 1.0,
+      "requests_per_sec": 89.30971000914877,
+      "latency_ms": {
+        "min": 240.409,
+        "mean": 241.662,
+        "p50": 241.484,
+        "p95": 242.776,
+        "p99": 247.088,
+        "max": 258.888
+      }
+    },
+    "responseTimeHistogram": {
+      "0.240408661": 1,
+      "0.24225657109999998": 2408,
+      "0.2441044812": 237,
+      "0.24595239130000002": 19,
+      "0.2478003014": 12,
+      "0.2496482115": 7,
+      "0.2514961216": 5,
+      "0.2533440317": 5,
+      "0.25519194180000004": 5,
+      "0.2570398519": 0,
+      "0.258887762": 1
+    },
+    "latencyPercentiles": {
+      "p10": 0.240879483,
+      "p25": 0.241114026,
+      "p50": 0.241483602,
+      "p75": 0.241882058,
+      "p90": 0.242300907,
+      "p95": 0.242776307,
+      "p99": 0.247088431,
+      "p99.9": 0.254789213,
+      "p99.99": 0.258887762
+    },
+    "firstByteHistogram": {
+      "0.050380747": 1,
+      "0.052310748899999995": 2464,
+      "0.0542407508": 184,
+      "0.0561707527": 13,
+      "0.0581007546": 17,
+      "0.060030756500000004": 7,
+      "0.0619607584": 2,
+      "0.0638907603": 5,
+      "0.06582076220000001": 5,
+      "0.0677507641": 1,
+      "0.069680766": 1
+    },
+    "firstBytePercentiles": {
+      "p10": 0.050826886,
+      "p25": 0.051046791,
+      "p50": 0.051418268,
+      "p75": 0.051831733,
+      "p90": 0.05225185,
+      "p95": 0.052723694,
+      "p99": 0.057137141,
+      "p99.9": 0.065110258,
+      "p99.99": 0.069680766
+    },
+    "rps": {
+      "mean": 146.246641747618,
+      "stddev": 1707.639471233081,
+      "max": 75466.00257379374,
+      "min": 4.0942618968646585,
+      "percentiles": {
+        "p10": 80.14578839492768,
+        "p25": 84.96651724455573,
+        "p50": 89.8689800140447,
+        "p75": 95.93304334054568,
+        "p90": 102.74173512091565,
+        "p95": 107.94472064499968,
+        "p99": 215.6092470493865,
+        "p99.9": 10379.365820437628,
+        "p99.99": 75466.00257379374
+      }
+    },
+    "details": {
+      "DNSDialup": {
+        "average": 0.00033091168750000016,
+        "fastest": 4.8173e-05,
+        "slowest": 0.013284341
+      },
+      "DNSLookup": {
+        "average": 2.5517830357142854e-05,
+        "fastest": 4.417e-06,
+        "slowest": 0.000115263
+      },
+      "firstByte": {
+        "average": 0.051607353068148135,
+        "fastest": 0.050380747,
+        "slowest": 0.069680766
+      }
+    },
+    "statusCodeDistribution": {
+      "200": 2700
+    },
+    "errorDistribution": {}
+  },
+  "stream": {
+    "rate_per_s": 10,
+    "leave_after": 3,
+    "streams": 300,
+    "failed": 0,
+    "timed": {
+      "streams": 150,
+      "gaps": 2850,
+      "gap_ms": {
+        "p50": 9.988,
+        "p90": 10.979,
+        "p99": 13.918,
+        "p99.9": 23.304,
+        "max": 29.609
+      },
+      "lateness_ms": {
+        "min": 0.561,
+        "p50": 2.651,
+        "p90": 3.782,
+        "p99": 6.789,
+        "p99.9": 15.178,
+        "max": 21.534
+      },
+      "end_ms": {
+        "p50": 242.875,
+        "p90": 243.973,
+        "p99": 255.256,
+        "p99.9": 255.303,
+        "max": 255.303
+      },
+      "joined": 0.0042,
+      "gap_histogram": {
+        "bin_ms": 0.1,
+        "counts": {
+          "0": 6,
+          "1": 2,
+          "3": 2,
+          "7": 1,
+          "9": 1,
+          "11": 1,
+          "15": 1,
+          "17": 1,
+          "18": 1,
+          "20": 1,
+          "23": 1,
+          "24": 1,
+          "33": 1,
+          "34": 1,
+          "41": 1,
+          "49": 2,
+          "51": 2,
+          "54": 1,
+          "58": 1,
+          "60": 1,
+          "64": 1,
+          "65": 1,
+          "66": 2,
+          "68": 1,
+          "71": 1,
+          "73": 3,
+          "75": 1,
+          "76": 4,
+          "77": 4,
+          "78": 4,
+          "79": 3,
+          "80": 5,
+          "81": 3,
+          "82": 4,
+          "83": 7,
+          "84": 14,
+          "85": 15,
+          "86": 20,
+          "87": 29,
+          "88": 49,
+          "89": 47,
+          "90": 66,
+          "91": 73,
+          "92": 98,
+          "93": 125,
+          "94": 118,
+          "95": 130,
+          "96": 134,
+          "97": 162,
+          "98": 148,
+          "99": 142,
+          "100": 156,
+          "101": 142,
+          "102": 133,
+          "103": 148,
+          "104": 113,
+          "105": 121,
+          "106": 101,
+          "107": 96,
+          "108": 63,
+          "109": 68,
+          "110": 67,
+          "111": 49,
+          "112": 34,
+          "113": 22,
+          "114": 20,
+          "115": 11,
+          "116": 9,
+          "117": 2,
+          "118": 5,
+          "119": 5,
+          "120": 1,
+          "121": 1,
+          "122": 2,
+          "123": 1,
+          "125": 1,
+          "126": 1,
+          "129": 1,
+          "130": 1,
+          "131": 1,
+          "133": 1,
+          "134": 1,
+          "135": 1,
+          "139": 3,
+          "141": 1,
+          "142": 1,
+          "143": 1,
+          "145": 1,
+          "150": 1,
+          "152": 1,
+          "169": 1,
+          "172": 1,
+          "176": 1,
+          "181": 1,
+          "183": 1,
+          "188": 1,
+          "197": 1,
+          "198": 1,
+          "199": 1,
+          "200": 1,
+          "204": 1,
+          "209": 1,
+          "213": 1,
+          "217": 1,
+          "219": 1,
+          "221": 1,
+          "223": 1,
+          "233": 1,
+          "267": 1,
+          "296": 1
+        }
+      }
+    },
+    "leaves": {
+      "left": 150,
+      "seen": 150,
+      "not_stopped": 0,
+      "stop_ms": {
+        "p50": 0.806,
+        "p90": 1.465,
+        "p99": 2.803,
+        "p99.9": 7.629,
+        "max": 7.629
+      },
+      "tokens_after": {
+        "max": 1
+      }
+    }
+  },
+  "resources": {
+    "backend": {
+      "reads": 304,
+      "seconds": 30.3,
+      "memory_bytes": {
+        "first": 4161536,
+        "median": 4763648,
+        "max": 5513216,
+        "max_by_kind": {
+          "anon": 4038656,
+          "file": 0,
+          "sock": 8192,
+          "rest": 1466368
+        }
+      },
+      "cpu": {
+        "seconds": 5.42,
+        "user_s": 1.82,
+        "system_s": 3.6,
+        "cpus": 0.179,
+        "ms_per_request": 1.8068,
+        "periods": 303,
+        "throttled_periods": 0,
+        "throttled_s": 0.0
+      }
+    },
+    "upstream": {
+      "reads": 304,
+      "seconds": 30.3,
+      "memory_bytes": {
+        "first": 7729152,
+        "median": 8134656,
+        "max": 8704000,
+        "max_by_kind": {
+          "anon": 7794688,
+          "file": 0,
+          "sock": 49152,
+          "rest": 860160
+        }
+      },
+      "cpu": {
+        "seconds": 4.806,
+        "user_s": 1.681,
+        "system_s": 3.125,
+        "cpus": 0.159,
+        "ms_per_request": 1.6021,
+        "periods": 0,
+        "throttled_periods": 0,
+        "throttled_s": 0.0
+      }
+    },
+    "machine": {
+      "busy": 0.168,
+      "steal": 0.0
+    }
+  }
+}
